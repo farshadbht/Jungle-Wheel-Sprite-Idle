@@ -1,0 +1,6 @@
+{
+  "name": "Willowwheel Clearing",
+  "description": "A tactile, cel-shaded 3D incremental physics game set beside a cozy overgrown jungle cabin with a giant wooden waterwheel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

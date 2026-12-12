@@ -1,0 +1,1377 @@
+import { useState } from 'react';
+import {
+  ArrowUpCircle,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  CloudRain,
+  Cog,
+  Compass,
+  Droplets,
+  Eye,
+  EyeOff,
+  Flame,
+  Flower2,
+  GitBranch,
+  Home,
+  Lock,
+  Magnet,
+  Menu,
+  Moon,
+  RotateCcw,
+  Sparkles,
+  Sun,
+  Trophy,
+  Users,
+  Volume2,
+  VolumeX,
+  Waves,
+  Wind,
+  Zap,
+  ZoomIn,
+} from 'lucide-react';
+import {
+  AUTO_STREAM_UNLOCK_COST,
+  BLADE_TIERS,
+  BLOOM_SKILLS,
+  BladeTier,
+  BloomSkillKey,
+  FloatingPopup,
+  GameMetrics,
+  MILESTONES,
+  MilestoneSpec,
+  OfflineEarnings,
+  SANCTUARY_UPGRADES,
+  SanctuaryUpgradeKey,
+  SPRITE_VARIANTS,
+  SpriteVariant,
+} from '../game/types';
+import { formatDurationShort } from '../game/persistence';
+
+interface GameHUDProps {
+  metrics: GameMetrics;
+  autoSpin: boolean;
+  onToggleAutoSpin: () => void;
+  onUnlockAutoStream: () => void;
+  autoZoom: boolean;
+  onToggleAutoZoom: () => void;
+  muted: boolean;
+  onToggleMute: () => void;
+  onOpenMenu: () => void;
+  onUpgradeBlades: () => void;
+  onUpgradeSanctuary: (key: SanctuaryUpgradeKey) => void;
+  onUnlockBloomSkill: (key: BloomSkillKey) => void;
+  onBloomSanctuary: () => void;
+  offlineEarnings: OfflineEarnings | null;
+  onCollectOffline: () => void;
+  popups: FloatingPopup[];
+  showHint: boolean;
+  zenMode: boolean;
+  onToggleZenMode: () => void;
+}
+
+type DockTab = 'blades' | 'sanctuary' | 'bloomTree' | 'bloom';
+
+const SANCTUARY_ORDER: SanctuaryUpgradeKey[] = [
+  'arrival',
+  'path',
+  'sluice',
+  'hearth',
+];
+
+const BLOOM_SKILL_ORDER: BloomSkillKey[] = [
+  'twinWheel',
+  'lilyNetwork',
+  'acornMagnet',
+  'overdriveFlywheel',
+];
+
+function getSanctuaryIcon(key: SanctuaryUpgradeKey) {
+  switch (key) {
+    case 'arrival':
+      return Compass;
+    case 'path':
+      return Flame;
+    case 'sluice':
+      return Wind;
+    case 'hearth':
+      return Home;
+  }
+}
+
+function getBloomSkillIcon(key: BloomSkillKey) {
+  switch (key) {
+    case 'twinWheel':
+      return Cog;
+    case 'lilyNetwork':
+      return Flower2;
+    case 'acornMagnet':
+      return Magnet;
+    case 'overdriveFlywheel':
+      return Zap;
+  }
+}
+
+function SpriteSwatchIcon({ variant }: { variant: SpriteVariant }) {
+  return (
+    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 border-[#141A17] bg-[#F2E8CF]">
+      {variant === 'acorn' ? (
+        <svg viewBox="0 0 28 28" className="h-6 w-6" aria-hidden="true">
+          <rect
+            x="12.5"
+            y="2.5"
+            width="3"
+            height="4"
+            rx="1"
+            fill="#7C4019"
+            stroke="#141A17"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M4.5 13 C4.5 7.5, 23.5 7.5, 23.5 13 Z"
+            fill="#985122"
+            stroke="#141A17"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <rect
+            x="6.5"
+            y="13"
+            width="15"
+            height="11.5"
+            rx="7.5"
+            fill="#EBD0A3"
+            stroke="#141A17"
+            strokeWidth="1.8"
+          />
+        </svg>
+      ) : variant === 'sprout' ? (
+        <svg viewBox="0 0 28 28" className="h-6 w-6" aria-hidden="true">
+          <line
+            x1="14"
+            y1="14"
+            x2="14"
+            y2="9"
+            stroke="#141A17"
+            strokeWidth="2"
+          />
+          <circle
+            cx="14"
+            cy="7"
+            r="4.5"
+            fill="#FFE478"
+            stroke="#141A17"
+            strokeWidth="1.7"
+          />
+          <path
+            d="M8.5 15 Q14 11.5 19.5 15"
+            fill="#76A655"
+            stroke="#141A17"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+          <rect
+            x="9.5"
+            y="14.5"
+            width="9"
+            height="10.5"
+            rx="4.5"
+            fill="#FBF7DC"
+            stroke="#141A17"
+            strokeWidth="1.7"
+          />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 28 28" className="h-6 w-6" aria-hidden="true">
+          <path
+            d="M5 13.5 C5 6.5, 23 6.5, 23 13.5 Z"
+            fill="#6A994E"
+            stroke="#141A17"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <rect
+            x="8.5"
+            y="13.5"
+            width="11"
+            height="11.5"
+            rx="5.5"
+            fill="#F2E8CF"
+            stroke="#141A17"
+            strokeWidth="1.8"
+          />
+        </svg>
+      )}
+    </div>
+  );
+}
+
+function getMilestoneProgress(m: MilestoneSpec, metrics: GameMetrics): number {
+  switch (m.kind) {
+    case 'admissions':
+      return metrics.totalAdmissions;
+    case 'combo':
+      return metrics.bestBounceCombo;
+    case 'blade':
+      return metrics.bladeTier;
+    case 'bloom':
+      return metrics.sanctuaryBlooms;
+    case 'hearth':
+      return metrics.sanctuaryLevels.hearth;
+  }
+}
+
+export function GameHUD({
+  metrics,
+  autoSpin,
+  onToggleAutoSpin,
+  onUnlockAutoStream,
+  autoZoom,
+  onToggleAutoZoom,
+  muted,
+  onToggleMute,
+  onOpenMenu,
+  onUpgradeBlades,
+  onUpgradeSanctuary,
+  onUnlockBloomSkill,
+  onBloomSanctuary,
+  offlineEarnings,
+  onCollectOffline,
+  popups,
+  showHint,
+  zenMode,
+  onToggleZenMode,
+}: GameHUDProps) {
+  const [activeTab, setActiveTab] = useState<DockTab>('blades');
+  const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [milestonesOpen, setMilestonesOpen] = useState(false);
+
+  const currentSpec = BLADE_TIERS[metrics.bladeTier];
+  const nextTier =
+    metrics.bladeTier < 3 ? ((metrics.bladeTier + 1) as BladeTier) : null;
+  const nextSpec = nextTier ? BLADE_TIERS[nextTier] : null;
+  const canAffordAutoStream =
+    !metrics.autoStreamUnlocked && metrics.dewdrops >= AUTO_STREAM_UNLOCK_COST;
+  const canAffordBlade = nextSpec ? metrics.dewdrops >= nextSpec.cost : false;
+  const anyBladeOrLatchReady = canAffordAutoStream || canAffordBlade;
+
+  const anySanctuaryAffordable = SANCTUARY_ORDER.some((key) => {
+    const spec = SANCTUARY_UPGRADES[key];
+    const lvl = metrics.sanctuaryLevels[key];
+    return lvl < spec.maxLevel && metrics.dewdrops >= spec.costs[lvl];
+  });
+
+  const anyBloomSkillAffordable = BLOOM_SKILL_ORDER.some(
+    (key) =>
+      !metrics.bloomSkills[key] &&
+      metrics.availableBlooms >= BLOOM_SKILLS[key].cost
+  );
+  const unlockedBloomSkillCount = BLOOM_SKILL_ORDER.filter(
+    (key) => metrics.bloomSkills[key]
+  ).length;
+
+  const canBloom = metrics.bloomsToGain >= 1;
+  const bloomProgress = Math.min(
+    1,
+    metrics.totalDewdropsEarned / Math.max(1, metrics.bloomMilestone)
+  );
+
+  const maxGaugeRpm = metrics.bloomSkills.overdriveFlywheel ? 160 : 90;
+  const clampedRpm = Math.min(metrics.rpm, maxGaugeRpm);
+  const ratio = clampedRpm / maxGaugeRpm;
+  const needleAngleDeg = -90 + ratio * 180;
+  const flingThresholdRpm = (currentSpec.flingThreshold * 60) / (Math.PI * 2);
+  const flingThresholdRatio = Math.min(0.95, flingThresholdRpm / maxGaugeRpm);
+
+  if (zenMode) {
+    return (
+      <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
+        <div className="pointer-events-auto fixed top-2.5 right-2.5 sm:top-4 sm:right-4">
+          <button
+            type="button"
+            onClick={onToggleZenMode}
+            aria-label="Restore HUD"
+            title="Show HUD (H)"
+            className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] px-3 text-xs font-semibold text-[#141A17] shadow-sm backdrop-blur-[6px] transition-colors hover:bg-[rgba(244,238,220,0.88)] active:bg-[rgba(244,238,220,0.92)]"
+          >
+            <Eye className="h-3.5 w-3.5" strokeWidth={2.2} />
+            <span>Show HUD</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
+      {/* Floating World-Space Popups */}
+      {popups.map((popup) => (
+        <div
+          key={popup.id}
+          style={{ left: `${popup.screenX}px`, top: `${popup.screenY}px` }}
+          className="animate-popup-float pointer-events-none absolute z-20 whitespace-nowrap"
+        >
+          {popup.variant === 'bloom' ? (
+            <div className="flex flex-col items-center rounded-lg border border-[rgba(20,26,23,0.4)] bg-[#F48FB1]/90 px-2.5 py-1 text-[#141A17] shadow-sm backdrop-blur-[4px]">
+              <span className="font-display flex items-center gap-1 text-xs font-bold tracking-tight">
+                <Flower2 className="h-3.5 w-3.5" strokeWidth={2.3} />
+                {popup.text}
+              </span>
+              {popup.subtext && (
+                <span className="font-mono-tabular text-[10px] font-bold text-[#141A17]">
+                  {popup.subtext}
+                </span>
+              )}
+            </div>
+          ) : popup.variant === 'bounce' ? (
+            <div className="flex flex-col items-center rounded-lg border border-[rgba(20,26,23,0.4)] bg-[#FFD166]/90 px-2 py-0.5 text-[#141A17] shadow-sm backdrop-blur-[4px]">
+              <span className="font-display text-xs font-bold tracking-tight">
+                {popup.text}
+              </span>
+              {popup.subtext && (
+                <span className="font-mono-tabular text-[10px] font-bold text-[#386641]">
+                  {popup.subtext}
+                </span>
+              )}
+            </div>
+          ) : popup.variant === 'wave' ? (
+            <div className="flex flex-col items-center rounded-lg border border-[rgba(20,26,23,0.4)] bg-[#6A994E]/90 px-2 py-0.5 text-[#F4EEDC] shadow-sm backdrop-blur-[4px]">
+              <div className="flex items-center gap-1">
+                <Compass className="h-3 w-3" strokeWidth={2.4} />
+                <span className="font-display text-[11px] font-bold">
+                  {popup.text}
+                </span>
+              </div>
+              {popup.subtext && (
+                <span className="text-[10px] font-semibold text-[#F4EEDC]/95">
+                  {popup.subtext}
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center rounded-lg border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.82)] px-2 py-0.5 text-[#141A17] shadow-sm backdrop-blur-[4px]">
+              <div className="flex items-center gap-1">
+                <Droplets
+                  className="h-3 w-3 text-[#4EA8DE]"
+                  strokeWidth={2.4}
+                />
+                <span className="font-mono-tabular text-[11px] font-bold">
+                  {popup.text}
+                </span>
+              </div>
+              {popup.subtext && (
+                <span className="font-mono-tabular text-[10px] font-bold text-[#985122]">
+                  {popup.subtext}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      ))}
+
+      {/* Top Corner HUD Row */}
+      <div className="flex flex-wrap items-start justify-between gap-1.5 p-2 sm:p-3.5 lg:flex-nowrap">
+        {/* Top-Left: Slim Counter Strip + Compact Pill Badges */}
+        <div className="pointer-events-auto order-1 flex max-w-full flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] px-2.5 py-1.5 shadow-sm backdrop-blur-[6px]">
+            <div className="flex items-center gap-1.5">
+              <Home className="h-3.5 w-3.5 shrink-0 text-[#386641]" strokeWidth={2.3} />
+              <span className="text-[11px] font-semibold text-[#386641]">
+                Inside Cabin
+              </span>
+              <span className="font-mono-tabular text-xs font-bold text-[#141A17] sm:text-sm">
+                {metrics.spritesAdmitted.toLocaleString()}
+              </span>
+              <span
+                className="font-mono-tabular text-[10px] font-semibold text-[#386641]/85"
+                title="Current sprite arrival rate"
+              >
+                ~{metrics.arrivalRatePerMin}/m
+              </span>
+            </div>
+
+            <div className="h-4 w-px bg-[rgba(20,26,23,0.2)]" aria-hidden="true" />
+
+            <div className="flex items-center gap-1.5">
+              <Droplets className="h-3.5 w-3.5 shrink-0 text-[#2E86BA]" strokeWidth={2.3} />
+              <span className="text-[11px] font-semibold text-[#386641]">
+                Dewdrops
+              </span>
+              <span className="font-mono-tabular text-xs font-bold text-[#141A17] sm:text-sm">
+                {metrics.dewdrops.toLocaleString()}
+              </span>
+            </div>
+
+            <div className="h-4 w-px bg-[rgba(20,26,23,0.2)]" aria-hidden="true" />
+
+            <div className="flex items-center gap-1.5">
+              <Flower2 className="h-3.5 w-3.5 shrink-0 text-[#C64D7B]" strokeWidth={2.3} />
+              <span className="text-[11px] font-semibold text-[#386641]">
+                Blooms
+              </span>
+              <span className="font-mono-tabular text-xs font-bold text-[#141A17] sm:text-sm">
+                {metrics.sanctuaryBlooms}
+              </span>
+              {metrics.dewdropMultiplier > 1 && (
+                <span className="font-mono-tabular text-[11px] font-bold text-[#7C4D2B]">
+                  ×{metrics.dewdropMultiplier.toFixed(1)}
+                </span>
+              )}
+              {metrics.availableBlooms > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('bloomTree');
+                    setDockCollapsed(false);
+                  }}
+                  className="font-mono-tabular cursor-pointer rounded-full border border-[rgba(20,26,23,0.35)] bg-[#F48FB1]/85 px-1.5 py-0.5 text-[10px] font-bold text-[#141A17] transition-colors hover:bg-[#F48FB1]"
+                  title="Spend available Sanctuary Blooms"
+                >
+                  +{metrics.availableBlooms}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setGuideOpen((prev) => !prev);
+                setMilestonesOpen(false);
+              }}
+              aria-expanded={guideOpen}
+              className={`flex min-h-[26px] cursor-pointer items-center gap-1.5 rounded-full border border-[rgba(20,26,23,0.35)] px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-[6px] transition-colors ${
+                guideOpen
+                  ? 'bg-[#386641]/90 text-[#F4EEDC]'
+                  : 'bg-[rgba(244,238,220,0.68)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
+              }`}
+              title="View forest sprite variants"
+            >
+              <span className="flex items-center gap-0.5" aria-hidden="true">
+                <span className="h-2 w-2 rounded-full border border-[rgba(20,26,23,0.45)] bg-[#6A994E]" />
+                <span className="h-2 w-2 rounded-full border border-[rgba(20,26,23,0.45)] bg-[#985122]" />
+                <span className="h-2 w-2 rounded-full border border-[rgba(20,26,23,0.45)] bg-[#FFE478]" />
+              </span>
+              <span>Sprite Guide</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMilestonesOpen((prev) => !prev);
+                setGuideOpen(false);
+              }}
+              aria-expanded={milestonesOpen}
+              className={`flex min-h-[26px] cursor-pointer items-center gap-1 rounded-full border border-[rgba(20,26,23,0.35)] px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-[6px] transition-colors ${
+                milestonesOpen
+                  ? 'bg-[#386641]/90 text-[#F4EEDC]'
+                  : 'bg-[rgba(244,238,220,0.68)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
+              }`}
+              title="View sanctuary milestones"
+            >
+              <Trophy
+                className={`h-3 w-3 ${
+                  milestonesOpen ? 'text-[#FFD166]' : 'text-[#985122]'
+                }`}
+                strokeWidth={2.3}
+              />
+              <span>Milestones</span>
+              <span className="font-mono-tabular opacity-85">
+                {metrics.unlockedMilestones.length}/{MILESTONES.length}
+              </span>
+            </button>
+
+            {metrics.canopyCombo > 0 && (
+              <div className="flex min-h-[26px] items-center gap-1 rounded-full border border-[rgba(20,26,23,0.35)] bg-[#FFD166]/85 px-2.5 py-0.5 text-[11px] font-bold text-[#141A17] backdrop-blur-[6px]">
+                <Sparkles className="h-3 w-3 text-[#7C4D2B]" strokeWidth={2.4} />
+                <span>Bounce</span>
+                <span className="font-mono-tabular text-[#7C4D2B]">
+                  ×{metrics.canopyCombo}
+                </span>
+              </div>
+            )}
+
+            {metrics.activeWaveLabel && (
+              <div className="flex min-h-[26px] items-center gap-1 rounded-full border border-[rgba(20,26,23,0.35)] bg-[#6A994E]/88 px-2.5 py-0.5 text-[11px] font-semibold text-[#F4EEDC] backdrop-blur-[6px]">
+                <Compass className="h-3 w-3" strokeWidth={2.3} />
+                <span>{metrics.activeWaveLabel}</span>
+              </div>
+            )}
+
+            {metrics.petalFrenzyRemaining > 0 && (
+              <div className="flex min-h-[26px] items-center gap-1 rounded-full border border-[rgba(20,26,23,0.35)] bg-[#F48FB1]/88 px-2.5 py-0.5 text-[11px] font-bold text-[#141A17] backdrop-blur-[6px]">
+                <Flower2 className="h-3 w-3 shrink-0" strokeWidth={2.3} />
+                <span>Frenzy</span>
+                <span className="font-mono-tabular">
+                  {Math.ceil(metrics.petalFrenzyRemaining)}s
+                </span>
+              </div>
+            )}
+
+            {metrics.canoeSurgeRemaining > 0 && (
+              <div className="flex min-h-[26px] items-center gap-1 rounded-full border border-[rgba(20,26,23,0.35)] bg-[#4EA8DE]/88 px-2.5 py-0.5 text-[11px] font-bold text-[#F4EEDC] backdrop-blur-[6px]">
+                <Waves className="h-3 w-3 shrink-0" strokeWidth={2.3} />
+                <span>Surge</span>
+                <span className="font-mono-tabular">
+                  {Math.ceil(metrics.canoeSurgeRemaining)}s
+                </span>
+              </div>
+            )}
+          </div>
+
+          {guideOpen && (
+            <div className="w-[min(86vw,310px)] rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.86)] p-2.5 shadow-md backdrop-blur-[6px]">
+              <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-[#141A17]">
+                <span className="font-display">Forest Sprite Variants</span>
+                <span className="font-mono-tabular text-[11px] font-semibold text-[#386641]">
+                  70% · 20% · 10%
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {SPRITE_VARIANTS.map((v) => (
+                  <div
+                    key={v.id}
+                    className="flex items-center gap-2 rounded-lg border border-[rgba(20,26,23,0.28)] bg-[rgba(244,238,220,0.62)] px-2 py-1"
+                  >
+                    <SpriteSwatchIcon variant={v.id} />
+                    <div className="min-w-0 flex-1 leading-tight">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[#141A17]">
+                        <span className="font-display truncate">{v.name}</span>
+                        <span className="font-mono-tabular shrink-0 text-[10px] text-[#7C4D2B]">
+                          {v.spawnShare} · {v.rewardNote}
+                        </span>
+                      </div>
+                      <div className="truncate text-[10px] font-medium text-[#386641]">
+                        {v.trait}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {milestonesOpen && (
+            <div className="max-h-[48vh] w-[min(88vw,325px)] overflow-y-auto rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.86)] p-2.5 shadow-md backdrop-blur-[6px]">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="font-display text-xs font-bold text-[#141A17]">
+                  Sanctuary Milestones
+                </span>
+                <span className="font-mono-tabular text-[11px] font-bold text-[#386641]">
+                  +{Math.round(metrics.milestoneBonusPct * 100)}% permanent yield
+                </span>
+              </div>
+              <div className="mb-2 flex flex-wrap items-center gap-x-2 text-[10px] font-semibold text-[#7C4D2B]">
+                <span className="font-mono-tabular">
+                  {metrics.totalAdmissions.toLocaleString()} lifetime sprites
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-tabular">
+                  Best bounce ×{metrics.bestBounceCombo}
+                </span>
+              </div>
+              <div className="space-y-1">
+                {MILESTONES.map((m) => {
+                  const unlocked = metrics.unlockedMilestones.includes(m.id);
+                  const current = Math.min(
+                    m.target,
+                    getMilestoneProgress(m, metrics)
+                  );
+                  return (
+                    <div
+                      key={m.id}
+                      className={`flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.28)] px-2 py-1 ${
+                        unlocked
+                          ? 'bg-[#FFD166]/65'
+                          : 'bg-[rgba(244,238,220,0.58)]'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <div
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[rgba(20,26,23,0.35)] ${
+                            unlocked
+                              ? 'bg-[#6A994E] text-[#F4EEDC]'
+                              : 'bg-[#DDD3B8] text-[#141A17]/55'
+                          }`}
+                        >
+                          {unlocked ? (
+                            <Check className="h-3 w-3" strokeWidth={2.6} />
+                          ) : (
+                            <Trophy className="h-2.5 w-2.5" strokeWidth={2.2} />
+                          )}
+                        </div>
+                        <div className="min-w-0 leading-tight">
+                          <div className="font-display truncate text-[11px] font-bold text-[#141A17]">
+                            {m.name}
+                          </div>
+                          <div className="truncate text-[10px] font-medium text-[#386641]">
+                            {m.description}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right leading-tight">
+                        <div className="font-mono-tabular text-[10px] font-bold text-[#7C4D2B]">
+                          +{Math.round(m.bonusPct * 100)}%
+                        </div>
+                        <div className="font-mono-tabular text-[10px] font-semibold text-[#141A17]/75">
+                          {unlocked
+                            ? 'Done'
+                            : `${current.toLocaleString()}/${m.target.toLocaleString()}`}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Top-Center: Dynamic Clearing Event Badge */}
+        {metrics.activeEvent && (
+          <div className="pointer-events-auto order-3 flex w-full justify-center lg:order-2 lg:w-auto">
+            <div
+              className={`flex min-w-[200px] max-w-[270px] flex-col gap-1 rounded-xl border border-[rgba(20,26,23,0.35)] px-3 py-1.5 shadow-sm backdrop-blur-[6px] ${
+                metrics.activeEvent.id === 'monsoon'
+                  ? 'bg-[#4EA8DE]/82 text-[#F4EEDC]'
+                  : metrics.activeEvent.id === 'sunbeam'
+                    ? 'bg-[#FFD166]/85 text-[#141A17]'
+                    : 'bg-[#364F53]/84 text-[#F4EEDC]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-1.5">
+                  {metrics.activeEvent.id === 'monsoon' ? (
+                    <CloudRain className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
+                  ) : metrics.activeEvent.id === 'sunbeam' ? (
+                    <Sun className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
+                  ) : (
+                    <Moon className="h-3.5 w-3.5 shrink-0 text-[#FFD166]" strokeWidth={2.3} />
+                  )}
+                  <span className="font-display text-xs font-bold">
+                    {metrics.activeEvent.name}
+                  </span>
+                </div>
+                <span className="font-mono-tabular text-[11px] font-bold">
+                  {Math.ceil(metrics.activeEvent.remainingSec)}s
+                </span>
+              </div>
+              <div className="text-[10px] font-semibold leading-tight opacity-95">
+                {metrics.activeEvent.effectShort}
+              </div>
+              <div className="h-1 w-full overflow-hidden rounded-full bg-[#141A17]/25">
+                <div
+                  className={`h-full transition-[width] duration-150 ${
+                    metrics.activeEvent.id === 'sunbeam'
+                      ? 'bg-[#386641]'
+                      : 'bg-[#FFD166]'
+                  }`}
+                  style={{
+                    width: `${Math.max(
+                      0,
+                      Math.min(
+                        100,
+                        (metrics.activeEvent.remainingSec /
+                          metrics.activeEvent.durationSec) *
+                          100
+                      )
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Top-Right: Single Sleek Strip (RPM, Auto-Stream, Auto-Zoom, Toggles & Menu) */}
+        <div className="pointer-events-auto order-2 flex max-w-full flex-col items-end lg:order-3">
+          <div className="flex max-w-full flex-wrap items-center justify-end gap-1 rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] px-2 py-1 shadow-sm backdrop-blur-[6px] sm:flex-nowrap sm:gap-1.5">
+            <div className="flex items-center gap-1.5 pr-0.5">
+              <svg
+                viewBox="0 0 88 50"
+                className="h-6 w-11 overflow-visible"
+                aria-label="Waterwheel RPM gauge"
+              >
+                <path
+                  d="M 10 44 A 34 34 0 0 1 78 44"
+                  fill="none"
+                  stroke="#CFC4A8"
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M 40.5 10.2 A 34 34 0 0 1 78 44"
+                  fill="none"
+                  stroke="#E9B44C"
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  opacity="0.6"
+                />
+                <path
+                  d="M 10 44 A 34 34 0 0 1 78 44"
+                  fill="none"
+                  stroke={metrics.isSpinningFast ? '#D96B43' : '#386641'}
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  strokeDasharray="106.8"
+                  strokeDashoffset={106.8 * (1 - ratio)}
+                />
+                <line
+                  x1={44 + Math.cos(Math.PI - flingThresholdRatio * Math.PI) * 28}
+                  y1={44 - Math.sin(Math.PI - flingThresholdRatio * Math.PI) * 28}
+                  x2={44 + Math.cos(Math.PI - flingThresholdRatio * Math.PI) * 39}
+                  y2={44 - Math.sin(Math.PI - flingThresholdRatio * Math.PI) * 39}
+                  stroke="#141A17"
+                  strokeWidth="2"
+                />
+                <g transform={`translate(44 44) rotate(${needleAngleDeg})`}>
+                  <line
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="-27"
+                    stroke="#141A17"
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                  />
+                  <circle
+                    cx="0"
+                    cy="0"
+                    r="4.5"
+                    fill="#A97142"
+                    stroke="#141A17"
+                    strokeWidth="2"
+                  />
+                </g>
+              </svg>
+              <div className="leading-none">
+                <div className="flex items-baseline gap-1">
+                  <span className="font-mono-tabular text-xs font-bold text-[#141A17] sm:text-sm">
+                    {Math.round(metrics.rpm)}
+                  </span>
+                  <span className="text-[10px] font-semibold text-[#7C4D2B]">
+                    {metrics.rpm > 95
+                      ? 'Max!'
+                      : metrics.isSpinningFast
+                        ? 'Fling'
+                        : 'rpm'}
+                  </span>
+                </div>
+                {metrics.overchargeProgress > 0.03 && (
+                  <div className="mt-0.5 h-1 w-10 overflow-hidden rounded-full bg-[#141A17]/20">
+                    <div
+                      className="h-full bg-[#FFD166] transition-[width] duration-100"
+                      style={{
+                        width: `${Math.round(metrics.overchargeProgress * 100)}%`,
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="h-5 w-px bg-[rgba(20,26,23,0.2)]" aria-hidden="true" />
+
+            {metrics.autoStreamUnlocked ? (
+              <button
+                type="button"
+                onClick={onToggleAutoSpin}
+                className={`flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  autoSpin
+                    ? 'bg-[#4EA8DE]/88 text-[#F4EEDC] hover:bg-[#4EA8DE]'
+                    : 'bg-[rgba(244,238,220,0.58)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
+                }`}
+                title="Toggle Gentle Stream Auto-Spin"
+              >
+                <Waves className="h-3.5 w-3.5" strokeWidth={2.2} />
+                <span>{autoSpin ? 'Auto-Stream On' : 'Auto-Stream'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onUnlockAutoStream}
+                disabled={!canAffordAutoStream}
+                className={`flex h-7 shrink-0 items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  canAffordAutoStream
+                    ? 'cursor-pointer bg-[#FFD166]/88 text-[#141A17] hover:bg-[#FFD166]'
+                    : 'cursor-not-allowed bg-[rgba(244,238,220,0.42)] text-[#141A17]/50'
+                }`}
+                title={`Unlock passive Auto-Stream (${AUTO_STREAM_UNLOCK_COST} Dewdrops)`}
+              >
+                <Lock className="h-3 w-3" strokeWidth={2.3} />
+                <span>Auto-Stream</span>
+                <span className="font-mono-tabular flex items-center gap-0.5">
+                  <Droplets className="h-2.5 w-2.5" strokeWidth={2.4} />
+                  {AUTO_STREAM_UNLOCK_COST}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onToggleAutoZoom}
+              className={`flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                autoZoom
+                  ? 'bg-[#6A994E]/88 text-[#F4EEDC] hover:bg-[#6A994E]'
+                  : 'bg-[#FFD166]/88 text-[#141A17] hover:bg-[#FFD166]'
+              }`}
+              title={
+                autoZoom
+                  ? 'Auto-Zoom active (scroll wheel to zoom manually)'
+                  : 'Manual zoom active — click to reset to Auto-Zoom'
+              }
+            >
+              {autoZoom ? (
+                <ZoomIn className="h-3.5 w-3.5" strokeWidth={2.2} />
+              ) : (
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={2.2} />
+              )}
+              <span>{autoZoom ? 'Auto-Zoom' : 'Reset Auto-Zoom'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+              title={muted ? 'Unmute audio' : 'Mute audio'}
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.58)] text-[#141A17] transition-colors hover:bg-[rgba(244,238,220,0.88)]"
+            >
+              {muted ? (
+                <VolumeX className="h-3.5 w-3.5" strokeWidth={2.2} />
+              ) : (
+                <Volume2 className="h-3.5 w-3.5" strokeWidth={2.2} />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setGuideOpen(false);
+                setMilestonesOpen(false);
+                onToggleZenMode();
+              }}
+              aria-label="Hide HUD for Photo Mode"
+              title="Photo / Zen Mode (H)"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.58)] text-[#141A17] transition-colors hover:bg-[rgba(244,238,220,0.88)]"
+            >
+              <EyeOff className="h-3.5 w-3.5" strokeWidth={2.2} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setGuideOpen(false);
+                setMilestonesOpen(false);
+                onOpenMenu();
+              }}
+              aria-label="Open Sanctuary Menu and Settings"
+              title="Menu & Settings (Esc)"
+              className="flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] bg-[#386641]/90 px-2 text-[11px] font-semibold text-[#F4EEDC] transition-colors hover:bg-[#386641]"
+            >
+              <Menu className="h-3.5 w-3.5" strokeWidth={2.3} />
+              <span>Menu</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Offline Cabin Earnings Welcome-Back Card */}
+      {offlineEarnings && (
+        <div className="pointer-events-none fixed top-20 left-1/2 z-30 w-[min(90vw,340px)] -translate-x-1/2 sm:top-16">
+          <div className="pointer-events-auto flex flex-col gap-2 rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.86)] p-3 shadow-md backdrop-blur-[6px]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-[rgba(20,26,23,0.35)] bg-[#6A994E] text-[#F4EEDC]">
+                  <Home className="h-3.5 w-3.5" strokeWidth={2.3} />
+                </div>
+                <div className="leading-tight">
+                  <div className="font-display text-xs font-bold text-[#141A17] sm:text-sm">
+                    While You Were Away
+                  </div>
+                  <div className="font-mono-tabular text-[10px] font-semibold text-[#386641]">
+                    Away {formatDurationShort(offlineEarnings.elapsedSec)}
+                    {offlineEarnings.elapsedSec >= 8 * 3600 ? ' (8h cap)' : ''}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.3)] bg-[rgba(244,238,220,0.7)] px-2 py-0.5">
+                <Droplets className="h-3.5 w-3.5 text-[#4EA8DE]" strokeWidth={2.4} />
+                <span className="font-mono-tabular text-xs font-bold text-[#141A17]">
+                  +{offlineEarnings.dewdrops.toLocaleString()}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onCollectOffline}
+              className="flex min-h-[34px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[rgba(20,26,23,0.35)] bg-[#6A994E]/90 px-3 py-1 text-xs font-bold text-[#F4EEDC] transition-colors hover:bg-[#6A994E]"
+            >
+              <Droplets className="h-3.5 w-3.5" strokeWidth={2.3} />
+              <span>Collect Cabin Earnings</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Slimmer Upgrade & Bloom Dock */}
+      <div className="pointer-events-none fixed bottom-2 left-1/2 flex w-[min(92vw,36rem)] -translate-x-1/2 flex-col items-center gap-1.5 sm:bottom-3">
+        {showHint && (
+          <div className="rounded-full border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.62)] px-3 py-0.5 text-center shadow-sm backdrop-blur-[6px]">
+            <p className="text-[11px] font-medium text-[#141A17]">
+              {metrics.autoStreamUnlocked
+                ? 'Drag in circles to spin · Hold high RPM 5s for Overcharge · Tap lotuses & logs'
+                : `Drag in circles to spin by hand · Collect ${AUTO_STREAM_UNLOCK_COST} Dewdrops for Auto-Stream`}
+            </p>
+          </div>
+        )}
+
+        <div className="pointer-events-auto w-full rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] p-1.5 shadow-sm backdrop-blur-[6px] sm:p-2">
+          {/* Tab Strip & Collapse Toggle */}
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="no-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('blades');
+                  setDockCollapsed(false);
+                }}
+                className={`flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  activeTab === 'blades' && !dockCollapsed
+                    ? 'bg-[#386641]/90 text-[#F4EEDC]'
+                    : 'bg-[rgba(244,238,220,0.55)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
+                }`}
+              >
+                <ArrowUpCircle className="h-3 w-3" strokeWidth={2.3} />
+                <span>Wheel Blades</span>
+                {anyBladeOrLatchReady && (
+                  <span className="font-mono-tabular rounded bg-[#FFD166] px-1 text-[10px] font-bold text-[#141A17]">
+                    Ready
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('sanctuary');
+                  setDockCollapsed(false);
+                }}
+                className={`flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  activeTab === 'sanctuary' && !dockCollapsed
+                    ? 'bg-[#386641]/90 text-[#F4EEDC]'
+                    : 'bg-[rgba(244,238,220,0.55)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
+                }`}
+              >
+                <Home className="h-3 w-3" strokeWidth={2.3} />
+                <span>Sanctuary &amp; Waves</span>
+                {anySanctuaryAffordable && (
+                  <span className="font-mono-tabular rounded bg-[#FFD166] px-1 text-[10px] font-bold text-[#141A17]">
+                    Ready
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('bloomTree');
+                  setDockCollapsed(false);
+                }}
+                className={`flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  activeTab === 'bloomTree' && !dockCollapsed
+                    ? 'bg-[#7C4D2B]/90 text-[#F4EEDC]'
+                    : 'bg-[rgba(244,238,220,0.55)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
+                }`}
+              >
+                <GitBranch className="h-3 w-3" strokeWidth={2.3} />
+                <span>Sanctuary Blooms</span>
+                {anyBloomSkillAffordable ? (
+                  <span className="font-mono-tabular rounded bg-[#F48FB1] px-1 text-[10px] font-bold text-[#141A17]">
+                    {metrics.availableBlooms}
+                  </span>
+                ) : (
+                  <span className="font-mono-tabular text-[10px] opacity-80">
+                    {unlockedBloomSkillCount}/4
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('bloom');
+                  setDockCollapsed(false);
+                }}
+                className={`flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  activeTab === 'bloom' && !dockCollapsed
+                    ? 'bg-[#D85C8A]/90 text-[#F4EEDC]'
+                    : 'bg-[rgba(244,238,220,0.55)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
+                }`}
+              >
+                <Flower2 className="h-3 w-3" strokeWidth={2.3} />
+                <span>Prestige</span>
+                {canBloom && (
+                  <span className="font-mono-tabular rounded bg-[#FFD166] px-1 text-[10px] font-bold text-[#141A17]">
+                    +{metrics.bloomsToGain}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setDockCollapsed((prev) => !prev)}
+              aria-label={dockCollapsed ? 'Expand upgrade dock' : 'Collapse upgrade dock'}
+              title={dockCollapsed ? 'Expand dock' : 'Collapse dock'}
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.62)] text-[#141A17] transition-colors hover:bg-[rgba(244,238,220,0.88)]"
+            >
+              {dockCollapsed ? (
+                <ChevronUp className="h-3.5 w-3.5" strokeWidth={2.4} />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" strokeWidth={2.4} />
+              )}
+            </button>
+          </div>
+
+          {/* Active Tab Content */}
+          {!dockCollapsed && activeTab === 'blades' && (
+            <div className="mt-1.5 space-y-1.5 border-t border-[rgba(20,26,23,0.16)] pt-1.5">
+              {!metrics.autoStreamUnlocked && (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.3)] bg-[rgba(244,238,220,0.55)] px-2.5 py-1.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[rgba(20,26,23,0.35)] bg-[#4EA8DE] text-[#F4EEDC]">
+                      <Waves className="h-3.5 w-3.5" strokeWidth={2.2} />
+                    </div>
+                    <div className="min-w-0 leading-tight">
+                      <div className="font-display truncate text-xs font-bold text-[#141A17]">
+                        Auto-Stream Paddle Latch
+                      </div>
+                      <div className="truncate text-[10px] font-medium text-[#386641]">
+                        Unlocks gentle stream spin &amp; offline yield
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onUnlockAutoStream}
+                    disabled={!canAffordAutoStream}
+                    className={`font-mono-tabular flex h-7 shrink-0 items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2.5 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                      canAffordAutoStream
+                        ? 'cursor-pointer bg-[#FFD166]/90 text-[#141A17] hover:bg-[#FFD166]'
+                        : 'cursor-not-allowed bg-[rgba(244,238,220,0.45)] text-[#141A17]/45'
+                    }`}
+                  >
+                    <Droplets className="h-3 w-3" strokeWidth={2.4} />
+                    <span>Unlock · {AUTO_STREAM_UNLOCK_COST}</span>
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.28)] bg-[rgba(244,238,220,0.52)] px-2.5 py-1.5">
+                <div className="min-w-0 leading-tight">
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#386641]">
+                    <span>Tier {currentSpec.tier}/3</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="truncate">{currentSpec.shortDesc}</span>
+                  </div>
+                  <div className="font-display truncate text-xs font-bold text-[#141A17] sm:text-sm">
+                    {currentSpec.name}
+                  </div>
+                </div>
+
+                {nextSpec ? (
+                  <button
+                    type="button"
+                    onClick={onUpgradeBlades}
+                    disabled={!canAffordBlade}
+                    className={`flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[rgba(20,26,23,0.35)] px-2.5 text-[11px] font-bold whitespace-nowrap transition-colors sm:text-xs ${
+                      canAffordBlade
+                        ? 'cursor-pointer bg-[#6A994E]/90 text-[#F4EEDC] hover:bg-[#6A994E]'
+                        : 'cursor-not-allowed bg-[rgba(244,238,220,0.45)] text-[#141A17]/45'
+                    }`}
+                  >
+                    <ArrowUpCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
+                    <span>Upgrade {nextSpec.name.split(' ')[1]}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-tabular flex items-center gap-0.5">
+                      <Droplets className="h-3 w-3" strokeWidth={2.4} />
+                      {nextSpec.cost.toLocaleString()}
+                    </span>
+                  </button>
+                ) : (
+                  <div className="flex h-7 shrink-0 items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] bg-[#FFD166]/85 px-2.5 text-[11px] font-bold text-[#141A17] whitespace-nowrap">
+                    <Sparkles className="h-3.5 w-3.5 text-[#7C4D2B]" strokeWidth={2.3} />
+                    <span>Max Turbine</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {!dockCollapsed && activeTab === 'sanctuary' && (
+            <div className="mt-1.5 space-y-1.5 border-t border-[rgba(20,26,23,0.16)] pt-1.5">
+              <div className="flex items-center justify-between gap-2 px-0.5 text-[10px] font-semibold text-[#386641]">
+                <span className="flex items-center gap-1">
+                  <Users className="h-3 w-3 text-[#7C4D2B]" strokeWidth={2.3} />
+                  <span>Crowd Flow</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-tabular font-bold text-[#141A17]">
+                    ~{metrics.arrivalRatePerMin} / min
+                  </span>
+                </span>
+                <span className="font-mono-tabular text-[#141A17]">
+                  Cap {metrics.activeSpriteCap.toLocaleString()} / 1,500
+                </span>
+              </div>
+              <div className="grid max-h-[26vh] grid-cols-1 gap-1.5 overflow-y-auto sm:max-h-none sm:grid-cols-2 sm:overflow-visible">
+                {SANCTUARY_ORDER.map((key) => {
+                  const spec = SANCTUARY_UPGRADES[key];
+                  const level = metrics.sanctuaryLevels[key];
+                  const isMaxed = level >= spec.maxLevel;
+                  const cost = isMaxed ? 0 : spec.costs[level];
+                  const canAfford = !isMaxed && metrics.dewdrops >= cost;
+                  const Icon = getSanctuaryIcon(key);
+
+                  return (
+                    <div
+                      key={key}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.3)] bg-[rgba(244,238,220,0.52)] px-2 py-1.5 transition-colors hover:bg-[rgba(244,238,220,0.78)]"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[rgba(20,26,23,0.35)] bg-[#6A994E] text-[#F4EEDC]">
+                          <Icon className="h-3.5 w-3.5" strokeWidth={2.2} />
+                        </div>
+                        <div className="min-w-0 leading-tight">
+                          <div className="flex items-center gap-1">
+                            <span className="font-display truncate text-[11px] font-bold text-[#141A17]">
+                              {spec.name}
+                            </span>
+                            <span className="font-mono-tabular shrink-0 text-[10px] font-bold text-[#7C4D2B]">
+                              Lv {level}/{spec.maxLevel}
+                            </span>
+                          </div>
+                          <div className="truncate text-[10px] font-medium text-[#386641]">
+                            {spec.effectLabel}
+                          </div>
+                        </div>
+                      </div>
+
+                      {isMaxed ? (
+                        <span className="shrink-0 rounded-md border border-[rgba(20,26,23,0.35)] bg-[#FFD166]/85 px-2 py-0.5 text-[10px] font-bold text-[#141A17]">
+                          Maxed
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onUpgradeSanctuary(key)}
+                          disabled={!canAfford}
+                          className={`font-mono-tabular flex h-7 shrink-0 items-center gap-1 rounded-md border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                            canAfford
+                              ? 'cursor-pointer bg-[#4EA8DE]/90 text-[#F4EEDC] hover:bg-[#4EA8DE]'
+                              : 'cursor-not-allowed bg-[rgba(244,238,220,0.45)] text-[#141A17]/45'
+                          }`}
+                        >
+                          <Droplets className="h-3 w-3" strokeWidth={2.4} />
+                          <span>{cost.toLocaleString()}</span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {!dockCollapsed && activeTab === 'bloomTree' && (
+            <div className="mt-1.5 space-y-1.5 border-t border-[rgba(20,26,23,0.16)] pt-1.5">
+              <div className="flex items-center justify-between gap-2 px-0.5 text-[10px] font-semibold">
+                <div className="flex items-center gap-1 text-[#141A17]">
+                  <GitBranch className="h-3 w-3 text-[#D85C8A]" strokeWidth={2.3} />
+                  <span className="font-display font-bold">
+                    Permanent Bloom Skills
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 text-[#386641]">
+                  <span className="font-mono-tabular font-bold text-[#141A17]">
+                    {metrics.availableBlooms} available
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-tabular">
+                    {metrics.activeSpriteCap.toLocaleString()}/1,500
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid max-h-[26vh] grid-cols-1 gap-1.5 overflow-y-auto sm:max-h-none sm:grid-cols-2 sm:overflow-visible">
+                {BLOOM_SKILL_ORDER.map((key) => {
+                  const spec = BLOOM_SKILLS[key];
+                  const unlocked = metrics.bloomSkills[key];
+                  const canAfford =
+                    !unlocked && metrics.availableBlooms >= spec.cost;
+                  const Icon = getBloomSkillIcon(key);
+
+                  return (
+                    <div
+                      key={key}
+                      className={`flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.3)] px-2 py-1.5 transition-colors ${
+                        unlocked
+                          ? 'bg-[#FFD166]/65'
+                          : 'bg-[rgba(244,238,220,0.52)] hover:bg-[rgba(244,238,220,0.78)]'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <div
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[rgba(20,26,23,0.35)] ${
+                            unlocked
+                              ? 'bg-[#6A994E] text-[#F4EEDC]'
+                              : 'bg-[#D85C8A] text-[#F4EEDC]'
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5" strokeWidth={2.2} />
+                        </div>
+                        <div className="min-w-0 leading-tight">
+                          <div className="font-display truncate text-[11px] font-bold text-[#141A17]">
+                            {spec.name}
+                          </div>
+                          <div
+                            className="truncate text-[10px] font-medium text-[#386641]"
+                            title={spec.detail}
+                          >
+                            {spec.effectShort}
+                          </div>
+                        </div>
+                      </div>
+
+                      {unlocked ? (
+                        <span className="flex shrink-0 items-center gap-1 rounded-md border border-[rgba(20,26,23,0.35)] bg-[#6A994E]/90 px-2 py-0.5 text-[10px] font-bold text-[#F4EEDC]">
+                          <Check className="h-3 w-3" strokeWidth={2.6} />
+                          <span>Active</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onUnlockBloomSkill(key)}
+                          disabled={!canAfford}
+                          className={`font-mono-tabular flex h-7 shrink-0 items-center gap-1 rounded-md border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                            canAfford
+                              ? 'cursor-pointer bg-[#D85C8A]/90 text-[#F4EEDC] hover:bg-[#D85C8A]'
+                              : 'cursor-not-allowed bg-[rgba(244,238,220,0.45)] text-[#141A17]/45'
+                          }`}
+                        >
+                          <Flower2 className="h-3 w-3" strokeWidth={2.4} />
+                          <span>{spec.cost}</span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {!dockCollapsed && activeTab === 'bloom' && (
+            <div className="mt-1.5 flex flex-col gap-2 border-t border-[rgba(20,26,23,0.16)] pt-1.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold text-[#386641]">
+                  <span className="font-display text-xs font-bold text-[#141A17]">
+                    Blooms: {metrics.sanctuaryBlooms}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-tabular text-[#7C4D2B]">
+                    ×{(1 + metrics.sanctuaryBlooms * 0.5).toFixed(1)} yield
+                  </span>
+                  {metrics.availableBlooms > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('bloomTree')}
+                        className="cursor-pointer font-bold text-[#B94672] underline underline-offset-2 hover:text-[#98355C]"
+                      >
+                        Spend {metrics.availableBlooms}
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                <div className="space-y-0.5">
+                  <div className="flex items-center justify-between text-[10px] font-semibold text-[#386641]">
+                    <span>Run Dewdrops to Next Bloom</span>
+                    <span className="font-mono-tabular text-[#141A17]">
+                      {metrics.totalDewdropsEarned.toLocaleString()} /{' '}
+                      {metrics.bloomMilestone.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full border border-[rgba(20,26,23,0.3)] bg-[rgba(244,238,220,0.65)]">
+                    <div
+                      className="h-full bg-[#D85C8A] transition-[width] duration-200"
+                      style={{ width: `${Math.round(bloomProgress * 100)}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-1.5 text-[10px] font-semibold text-[#386641]">
+                  <span
+                    className={
+                      metrics.sanctuaryBlooms >= 1
+                        ? 'font-bold text-[#141A17]'
+                        : 'opacity-70'
+                    }
+                  >
+                    1·Rings
+                  </span>
+                  <span aria-hidden="true">/</span>
+                  <span
+                    className={
+                      metrics.sanctuaryBlooms >= 2
+                        ? 'font-bold text-[#141A17]'
+                        : 'opacity-70'
+                    }
+                  >
+                    2·Totems
+                  </span>
+                  <span aria-hidden="true">/</span>
+                  <span
+                    className={
+                      metrics.sanctuaryBlooms >= 3
+                        ? 'font-bold text-[#141A17]'
+                        : 'opacity-70'
+                    }
+                  >
+                    3·Orbs
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onBloomSanctuary}
+                disabled={!canBloom}
+                className={`flex min-h-[36px] shrink-0 flex-col items-center justify-center rounded-lg border border-[rgba(20,26,23,0.35)] px-3 py-1 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                  canBloom
+                    ? 'cursor-pointer bg-[#D85C8A]/90 text-[#F4EEDC] hover:bg-[#D85C8A]'
+                    : 'cursor-not-allowed bg-[rgba(244,238,220,0.45)] text-[#141A17]/45'
+                }`}
+              >
+                <span className="flex items-center gap-1">
+                  <Flower2 className="h-3.5 w-3.5" strokeWidth={2.3} />
+                  <span>
+                    {canBloom
+                      ? `Bloom Sanctuary (+${metrics.bloomsToGain})`
+                      : 'Reach Milestone'}
+                  </span>
+                </span>
+                <span className="text-[10px] font-medium opacity-90">
+                  Reset for +50% Dewdrops
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
