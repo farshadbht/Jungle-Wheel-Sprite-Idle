@@ -11,6 +11,7 @@ class SoundEngine {
   private volume = 0.8;
   private lastPaddleTick = 0;
   private lastDewdropTime = 0;
+  private lastBounceTime = 0;
 
   private ensureContext(): AudioContext | null {
     if (!this.ctx && typeof window !== 'undefined') {
@@ -154,6 +155,8 @@ class SoundEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    if (now - this.lastBounceTime < 0.032) return;
+    this.lastBounceTime = now;
 
     const pentatonic = [293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99];
     const idx = Math.min(Math.max(combo - 1, 0), pentatonic.length - 1);

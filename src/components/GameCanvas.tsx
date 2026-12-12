@@ -16,6 +16,7 @@ import {
   DensityPreset,
   FloatingPopup,
   GameMetrics,
+  GameSpeed,
   SANCTUARY_UPGRADES,
   SanctuaryUpgradeKey,
   WorldPopupEvent,
@@ -35,6 +36,7 @@ interface GameCanvasProps {
   sfxVolume: number;
   densityPreset: DensityPreset;
   showFloatingPopups: boolean;
+  gameSpeed: GameSpeed;
   autoZoom: boolean;
   onAutoZoomChange: (enabled: boolean) => void;
   onMetricsUpdate: (metrics: GameMetrics) => void;
@@ -75,6 +77,7 @@ export function GameCanvas({
   sfxVolume,
   densityPreset,
   showFloatingPopups,
+  gameSpeed,
   autoZoom,
   onAutoZoomChange,
   onMetricsUpdate,
@@ -100,6 +103,7 @@ export function GameCanvas({
   const sfxVolumeRef = useRef<number>(sfxVolume);
   const densityPresetRef = useRef<DensityPreset>(densityPreset);
   const showFloatingPopupsRef = useRef<boolean>(showFloatingPopups);
+  const gameSpeedRef = useRef<GameSpeed>(gameSpeed);
   const initialSaveRef = useRef<SavedGameState | null>(initialSave);
   autoStreamUnlockedRef.current = autoStreamUnlocked;
   autoSpinRef.current = autoSpin;
@@ -107,6 +111,7 @@ export function GameCanvas({
   sfxVolumeRef.current = sfxVolume;
   densityPresetRef.current = densityPreset;
   showFloatingPopupsRef.current = showFloatingPopups;
+  gameSpeedRef.current = gameSpeed;
 
   const callbacksRef = useRef({
     onAutoZoomChange,
@@ -200,6 +205,8 @@ export function GameCanvas({
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.touchAction = 'none';
+    renderer.domElement.style.userSelect = 'none';
+    renderer.domElement.style.webkitUserSelect = 'none';
     container.appendChild(renderer.domElement);
 
     // Studio/Natural Environment Reflection Map
@@ -320,6 +327,7 @@ export function GameCanvas({
         sfxVolume: sfxVolumeRef.current,
         densityPreset: densityPresetRef.current,
         showFloatingPopups: showFloatingPopupsRef.current,
+        gameSpeed: gameSpeedRef.current,
         lastSavedTimestamp: Date.now(),
       });
     };
@@ -761,6 +769,7 @@ export function GameCanvas({
     let frameId = 0;
     let disposed = false;
     const clock = new THREE.Clock();
+    let simElapsed = 0;
     let lastHudSync = 0;
 
     function afterDraw(cb: () => void) {
@@ -806,20 +815,32 @@ export function GameCanvas({
 
     const tick = () => {
       if (disposed) return;
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.elapsedTime;
+      const realDt = Math.min(clock.getDelta(), 0.05);
+      const speed = gameSpeedRef.current;
+      const simDt = realDt * speed;
+
+      // Sub-step wheel & sprite physics at realDt increments so paddles & pads never tunnel at 2x/3x
+      for (let step = 0; step < speed; step++) {
+        simElapsed += realDt;
+        const skipVisualSync = step < speed - 1;
+        wheel.update(
+          realDt,
+          sprites.getActiveEventId(),
+          sprites.isPetalFrenzyActive(),
+          skipVisualSync
+        );
+        sprites.update(realDt, simElapsed, skipVisualSync);
+      }
+
       const activeEventId = sprites.getActiveEventId();
       const petalFrenzyActive = sprites.isPetalFrenzyActive();
-
       const wheelSpeedAbs = Math.abs(wheel.omega);
-      wheel.update(dt, activeEventId, petalFrenzyActive);
-      env.update(dt, elapsed, wheelSpeedAbs, activeEventId);
-      wildlife.update(dt, elapsed, wheelSpeedAbs, activeEventId);
-      clearingDetails.update(dt, elapsed, activeEventId);
-      surprises.update(dt, elapsed, activeEventId, petalFrenzyActive);
-      sprites.update(dt, elapsed);
+      env.update(simDt, simElapsed, wheelSpeedAbs, activeEventId);
+      wildlife.update(simDt, simElapsed, wheelSpeedAbs, activeEventId);
+      clearingDetails.update(simDt, simElapsed, activeEventId);
+      surprises.update(simDt, simElapsed, activeEventId, petalFrenzyActive);
 
-      // Smoothly interpolate scene lighting & atmosphere during clearing events
+      // Smoothly interpolate scene lighting & atmosphere during clearing events (1x real-time)
       const targetBg =
         activeEventId === 'monsoon'
           ? bgMonsoonColor
@@ -853,7 +874,7 @@ export function GameCanvas({
               ? hemiGroundTwilight
               : hemiGroundNormal;
 
-      const lightAlpha = 1 - Math.exp(-2.2 * dt);
+      const lightAlpha = 1 - Math.exp(-2.2 * realDt);
       (scene.background as THREE.Color).lerp(targetBg, lightAlpha);
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.lerp(targetBg, lightAlpha);
@@ -882,16 +903,16 @@ export function GameCanvas({
         sunLight.intensity,
         targetSunIntensity,
         2.2,
-        dt
+        realDt
       );
       hemiLight.intensity = THREE.MathUtils.damp(
         hemiLight.intensity,
         targetHemiIntensity,
         2.2,
-        dt
+        realDt
       );
 
-      // Camera Zoom: Auto-progression zoom unless manually controlled via scroll wheel
+      // Camera Zoom: Auto-progression zoom at 1x real-time unless manually controlled via scroll wheel
       const stats = sprites.getStats();
       const spec = wheel.getBladeSpec();
       const targetCabinGlow =
@@ -902,7 +923,7 @@ export function GameCanvas({
         cabinGlowLight.intensity,
         targetCabinGlow,
         2.5,
-        dt
+        realDt
       );
       if (!isManualZoomRef.current) {
         const progress = Math.min(
@@ -918,7 +939,7 @@ export function GameCanvas({
         );
       }
       const prevZoom = camera.zoom;
-      const zoomLerpAlpha = 1 - Math.pow(0.85, dt * 60);
+      const zoomLerpAlpha = 1 - Math.pow(0.85, realDt * 60);
       camera.zoom = THREE.MathUtils.lerp(
         camera.zoom,
         targetZoom,
@@ -933,7 +954,7 @@ export function GameCanvas({
         Math.abs(wheel.omega) > spec.flingThreshold
           ? 0.52
           : dragHaloTargetOpacity;
-      ringMat.opacity = THREE.MathUtils.damp(ringMat.opacity, fastTarget, 8, dt);
+      ringMat.opacity = THREE.MathUtils.damp(ringMat.opacity, fastTarget, 8, realDt);
 
       renderer.render(scene, camera);
 
@@ -956,6 +977,7 @@ export function GameCanvas({
       if (document.visibilityState === 'hidden') saveNow();
     };
     window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('pagehide', onBeforeUnload);
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     if (isSoftwareGl) {
@@ -970,6 +992,7 @@ export function GameCanvas({
       clearTimeout(frameId);
       clearInterval(autosaveTimer);
       window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('pagehide', onBeforeUnload);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('blur', onWindowBlur);
@@ -1032,7 +1055,7 @@ export function GameCanvas({
   return (
     <div
       ref={mountRef}
-      className={`relative h-full w-full select-none ${
+      className={`relative h-full w-full touch-none select-none ${
         isDragging
           ? 'cursor-grabbing'
           : hoveringSurprise

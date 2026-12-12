@@ -28,6 +28,7 @@ import {
   getArrivalRatePerMin,
   getArrivalWaveSpec,
   getBloomMilestoneForCount,
+  getDefaultDensityPreset,
 } from './types';
 import {
   DEFAULT_BLOOM_SKILLS,
@@ -82,7 +83,7 @@ interface SpriteAgent {
 }
 
 export interface SpritesEngineContext {
-  update: (dt: number, elapsed: number) => void;
+  update: (dt: number, elapsed: number, skipVisualSync?: boolean) => void;
   getActiveEventId: () => ClearingEventId | null;
   isPetalFrenzyActive: () => boolean;
   triggerGoldenLotusTap: (worldX: number, worldY: number, worldZ: number) => void;
@@ -120,6 +121,7 @@ export interface SpritesEngineContext {
     canoeSurgeRemaining: number;
     overchargeProgress: number;
     autoStreamUnlocked: boolean;
+    arrivalRatePerMin: number;
   };
 }
 
@@ -416,7 +418,8 @@ export function buildSpritesEngine(
   let bestBounceCombo = initialSave?.bestBounceCombo ?? 0;
   let canopyComboExpiresAt = 0;
   let autoStreamUnlocked = initialSave?.autoStreamUnlocked ?? false;
-  let densityPreset: DensityPreset = initialSave?.densityPreset ?? 'balanced';
+  let densityPreset: DensityPreset =
+    initialSave?.densityPreset ?? getDefaultDensityPreset();
 
   // Sanctuary Upgrades, Prestige Blooms, Bloom Skill Tree & Milestones
   const sanctuaryLevels: SanctuaryLevels = {
@@ -971,7 +974,7 @@ export function buildSpritesEngine(
     overchargeCooldown = 0.85;
   }
 
-  const update = (dt: number, elapsed: number) => {
+  const update = (dt: number, elapsed: number, skipVisualSync = false) => {
     lastElapsed = elapsed;
     const nowMs = performance.now();
     if (petalFrenzyRemaining > 0) {
@@ -1329,7 +1332,7 @@ export function buildSpritesEngine(
       const a = agents[i];
 
       if (a.state === 'pooled') {
-        if (!a.pooledHidden) {
+        if (!skipVisualSync && !a.pooledHidden) {
           a.pooledHidden = true;
           bodyInst.setMatrixAt(i, pooledHiddenMat);
           bodyOutlineInst.setMatrixAt(i, pooledHiddenMat);
@@ -1753,77 +1756,81 @@ export function buildSpritesEngine(
         }
       }
 
-      const visualY = a.y + bobY;
-      posVec.set(a.x, visualY, a.z);
-      euler.set(0, a.yaw, waddleRoll);
-      quat.setFromEuler(euler);
+      if (!skipVisualSync) {
+        const visualY = a.y + bobY;
+        posVec.set(a.x, visualY, a.z);
+        euler.set(0, a.yaw, waddleRoll);
+        quat.setFromEuler(euler);
 
-      if (a.variant === 'acorn') {
-        scaleVec.set(a.scale * 1.42, a.scale * 0.92, a.scale * 1.42);
-      } else if (a.variant === 'sprout') {
-        scaleVec.set(a.scale * 0.80, a.scale * 0.86, a.scale * 0.80);
-      } else {
-        scaleVec.setScalar(a.scale);
-      }
+        if (a.variant === 'acorn') {
+          scaleVec.set(a.scale * 1.42, a.scale * 0.92, a.scale * 1.42);
+        } else if (a.variant === 'sprout') {
+          scaleVec.set(a.scale * 0.80, a.scale * 0.86, a.scale * 0.80);
+        } else {
+          scaleVec.setScalar(a.scale);
+        }
 
-      dummyMat.compose(posVec, quat, scaleVec);
-      bodyInst.setMatrixAt(i, dummyMat);
-      bodyOutlineInst.setMatrixAt(i, dummyMat);
-
-      if (a.variant === 'acorn') {
-        scaleVec.set(a.scale * 1.36, a.scale * 1.08, a.scale * 1.36);
         dummyMat.compose(posVec, quat, scaleVec);
-        acornCapInst.setMatrixAt(a.variantIndex, dummyMat);
-        acornCapOutlineInst.setMatrixAt(a.variantIndex, dummyMat);
-      } else if (a.variant === 'sprout') {
-        const pulse = 1 + Math.sin(elapsed * 5.2 + a.phase) * 0.08;
-        scaleVec.set(
-          a.scale * 0.92 * pulse,
-          a.scale * 0.96 * pulse,
-          a.scale * 0.92 * pulse
-        );
-        dummyMat.compose(posVec, quat, scaleVec);
-        sproutCapInst.setMatrixAt(a.variantIndex, dummyMat);
-        sproutCapOutlineInst.setMatrixAt(a.variantIndex, dummyMat);
-      } else {
-        leafCapInst.setMatrixAt(a.variantIndex, dummyMat);
-        leafCapOutlineInst.setMatrixAt(a.variantIndex, dummyMat);
-      }
+        bodyInst.setMatrixAt(i, dummyMat);
+        bodyOutlineInst.setMatrixAt(i, dummyMat);
 
-      let shadowGroundY = groundHeightAt(a.x, a.z) + 0.028;
-      if (a.state === 'flung' || a.state === 'returning') {
-        for (let p = 0; p < env.lotusPads.length; p++) {
-          const pad = env.lotusPads[p];
-          if (!pad.enabled) continue;
-          const dxPad = a.x - pad.position.x;
-          const dzPad = a.z - pad.position.z;
-          const maxR = pad.radius * 0.98;
-          if (dxPad * dxPad + dzPad * dzPad < maxR * maxR) {
-            shadowGroundY = Math.max(shadowGroundY, pad.group.position.y + 0.13);
+        if (a.variant === 'acorn') {
+          scaleVec.set(a.scale * 1.36, a.scale * 1.08, a.scale * 1.36);
+          dummyMat.compose(posVec, quat, scaleVec);
+          acornCapInst.setMatrixAt(a.variantIndex, dummyMat);
+          acornCapOutlineInst.setMatrixAt(a.variantIndex, dummyMat);
+        } else if (a.variant === 'sprout') {
+          const pulse = 1 + Math.sin(elapsed * 5.2 + a.phase) * 0.08;
+          scaleVec.set(
+            a.scale * 0.92 * pulse,
+            a.scale * 0.96 * pulse,
+            a.scale * 0.92 * pulse
+          );
+          dummyMat.compose(posVec, quat, scaleVec);
+          sproutCapInst.setMatrixAt(a.variantIndex, dummyMat);
+          sproutCapOutlineInst.setMatrixAt(a.variantIndex, dummyMat);
+        } else {
+          leafCapInst.setMatrixAt(a.variantIndex, dummyMat);
+          leafCapOutlineInst.setMatrixAt(a.variantIndex, dummyMat);
+        }
+
+        let shadowGroundY = groundHeightAt(a.x, a.z) + 0.028;
+        if (a.state === 'flung' || a.state === 'returning') {
+          for (let p = 0; p < env.lotusPads.length; p++) {
+            const pad = env.lotusPads[p];
+            if (!pad.enabled) continue;
+            const dxPad = a.x - pad.position.x;
+            const dzPad = a.z - pad.position.z;
+            const maxR = pad.radius * 0.98;
+            if (dxPad * dxPad + dzPad * dzPad < maxR * maxR) {
+              shadowGroundY = Math.max(shadowGroundY, pad.group.position.y + 0.13);
+            }
           }
         }
+        const altitude = Math.max(0, visualY - shadowGroundY);
+        const variantShadowMult =
+          a.variant === 'acorn' ? 1.35 : a.variant === 'sprout' ? 0.78 : 1.0;
+        const shadowScale =
+          a.scale * variantShadowMult * Math.max(0.42, 1 - altitude * 0.09);
+        posVec.set(a.x, shadowGroundY, a.z);
+        quat.identity();
+        scaleVec.setScalar(shadowScale);
+        dummyMat.compose(posVec, quat, scaleVec);
+        shadowInst.setMatrixAt(i, dummyMat);
       }
-      const altitude = Math.max(0, visualY - shadowGroundY);
-      const variantShadowMult =
-        a.variant === 'acorn' ? 1.35 : a.variant === 'sprout' ? 0.78 : 1.0;
-      const shadowScale =
-        a.scale * variantShadowMult * Math.max(0.42, 1 - altitude * 0.09);
-      posVec.set(a.x, shadowGroundY, a.z);
-      quat.identity();
-      scaleVec.setScalar(shadowScale);
-      dummyMat.compose(posVec, quat, scaleVec);
-      shadowInst.setMatrixAt(i, dummyMat);
     }
 
-    bodyInst.instanceMatrix.needsUpdate = true;
-    bodyOutlineInst.instanceMatrix.needsUpdate = true;
-    leafCapInst.instanceMatrix.needsUpdate = true;
-    leafCapOutlineInst.instanceMatrix.needsUpdate = true;
-    acornCapInst.instanceMatrix.needsUpdate = true;
-    acornCapOutlineInst.instanceMatrix.needsUpdate = true;
-    sproutCapInst.instanceMatrix.needsUpdate = true;
-    sproutCapOutlineInst.instanceMatrix.needsUpdate = true;
-    shadowInst.instanceMatrix.needsUpdate = true;
+    if (!skipVisualSync) {
+      bodyInst.instanceMatrix.needsUpdate = true;
+      bodyOutlineInst.instanceMatrix.needsUpdate = true;
+      leafCapInst.instanceMatrix.needsUpdate = true;
+      leafCapOutlineInst.instanceMatrix.needsUpdate = true;
+      acornCapInst.instanceMatrix.needsUpdate = true;
+      acornCapOutlineInst.instanceMatrix.needsUpdate = true;
+      sproutCapInst.instanceMatrix.needsUpdate = true;
+      sproutCapOutlineInst.instanceMatrix.needsUpdate = true;
+      shadowInst.instanceMatrix.needsUpdate = true;
+    }
   };
 
   return {

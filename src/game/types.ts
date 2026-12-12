@@ -1,5 +1,9 @@
 export const AUTO_STREAM_UNLOCK_COST = 18;
 
+export type GameSpeed = 1 | 2 | 3;
+
+export const GAME_SPEEDS: GameSpeed[] = [1, 2, 3];
+
 export type DensityPreset = 'performance' | 'balanced' | 'ultra';
 
 export const DENSITY_CAPS: Record<
@@ -22,6 +26,17 @@ export const DENSITY_CAPS: Record<
     desc: 'Max 1,500 sprites',
   },
 };
+
+export function getDefaultDensityPreset(): DensityPreset {
+  if (typeof window === 'undefined') return 'balanced';
+  const coarsePointer =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+  const touchViewport =
+    ('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
+    window.innerWidth <= 1024;
+  return coarsePointer || touchViewport ? 'performance' : 'balanced';
+}
 
 export type BladeTier = 1 | 2 | 3;
 

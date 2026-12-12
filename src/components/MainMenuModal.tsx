@@ -5,6 +5,7 @@ import {
   Eye,
   EyeOff,
   Flower2,
+  Gauge,
   Home,
   Play,
   RotateCcw,
@@ -21,7 +22,9 @@ import {
 import {
   DENSITY_CAPS,
   DensityPreset,
+  GAME_SPEEDS,
   GameMetrics,
+  GameSpeed,
   MILESTONES,
   MilestoneSpec,
 } from '../game/types';
@@ -39,10 +42,18 @@ interface MainMenuModalProps {
   onChangeDensityPreset: (preset: DensityPreset) => void;
   showFloatingPopups: boolean;
   onToggleFloatingPopups: () => void;
+  gameSpeed: GameSpeed;
+  onChangeGameSpeed: (speed: GameSpeed) => void;
   onSaveNow: () => void;
   onHardReset: () => void;
   onResume: () => void;
 }
+
+const SPEED_LABELS: Record<GameSpeed, string> = {
+  1: 'Default',
+  2: 'Brisk',
+  3: 'Fast',
+};
 
 const DENSITY_ORDER: DensityPreset[] = ['performance', 'balanced', 'ultra'];
 
@@ -74,6 +85,8 @@ export function MainMenuModal({
   onChangeDensityPreset,
   showFloatingPopups,
   onToggleFloatingPopups,
+  gameSpeed,
+  onChangeGameSpeed,
   onSaveNow,
   onHardReset,
   onResume,
@@ -137,7 +150,7 @@ export function MainMenuModal({
         </div>
 
         {/* Scrollable Content */}
-        <div className="space-y-4 overflow-y-auto p-4 sm:p-5">
+        <div className="touch-pan-y space-y-4 overflow-y-auto p-4 sm:p-5">
           {/* 1. Settings & Controls */}
           <section className="space-y-3 rounded-2xl border-2 border-[#141A17] bg-[#E8DEC3] p-3.5 sm:p-4">
             <h3 className="font-display text-sm font-extrabold text-[#141A17]">
@@ -254,6 +267,45 @@ export function MainMenuModal({
                       <span className="text-xs font-bold">{spec.label}</span>
                       <span className="font-mono-tabular text-[10px] opacity-90">
                         {spec.cap.toLocaleString()}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Simulation Speed Selector */}
+            <div className="space-y-2 rounded-xl border-2 border-[#141A17] bg-[#F2E8CF] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[#141A17]">
+                  <Gauge className="h-3.5 w-3.5 text-[#386641]" strokeWidth={2.4} />
+                  <span>Simulation Speed</span>
+                </div>
+                <span className="font-mono-tabular text-[11px] font-semibold text-[#386641]">
+                  Current pace: {gameSpeed}x ({SPEED_LABELS[gameSpeed]})
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {GAME_SPEEDS.map((spd) => {
+                  const active = gameSpeed === spd;
+                  return (
+                    <button
+                      key={spd}
+                      type="button"
+                      onClick={() => onChangeGameSpeed(spd)}
+                      aria-pressed={active}
+                      className={`flex cursor-pointer flex-col items-center rounded-xl border-2 border-[#141A17] px-2 py-1.5 text-center transition-transform active:translate-y-0.5 ${
+                        active
+                          ? 'bg-[#386641] text-[#F2E8CF] shadow-[0_2px_0_#141A17]'
+                          : 'bg-[#E5DAC0] text-[#141A17] hover:bg-[#DDD0B1]'
+                      }`}
+                    >
+                      <span className="font-mono-tabular text-xs font-bold">
+                        {spd}x
+                      </span>
+                      <span className="text-[10px] opacity-90">
+                        {SPEED_LABELS[spd]}
                       </span>
                     </button>
                   );

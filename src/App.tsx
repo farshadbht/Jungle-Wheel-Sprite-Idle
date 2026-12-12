@@ -16,10 +16,12 @@ import {
   DensityPreset,
   FloatingPopup,
   GameMetrics,
+  GameSpeed,
   OfflineEarnings,
   SanctuaryUpgradeKey,
   getArrivalRatePerMin,
   getBloomMilestoneForCount,
+  getDefaultDensityPreset,
 } from './game/types';
 
 export default function App() {
@@ -51,11 +53,15 @@ export default function App() {
     soundEngine.setVolume(v);
     return v;
   });
+  const defaultDensity = useMemo(() => getDefaultDensityPreset(), []);
   const [densityPreset, setDensityPreset] = useState<DensityPreset>(
-    initialSave?.densityPreset ?? 'balanced'
+    initialSave?.densityPreset ?? defaultDensity
   );
   const [showFloatingPopups, setShowFloatingPopups] = useState(
     initialSave?.showFloatingPopups ?? true
+  );
+  const [gameSpeed, setGameSpeed] = useState<GameSpeed>(
+    initialSave?.gameSpeed ?? 1
   );
 
   const [showHint, setShowHint] = useState(!initialSave);
@@ -101,7 +107,7 @@ export default function App() {
       ? { ...initialSave.bloomSkills }
       : { ...DEFAULT_BLOOM_SKILLS };
     const initialPreset: DensityPreset =
-      initialSave?.densityPreset ?? 'balanced';
+      initialSave?.densityPreset ?? defaultDensity;
     return {
       spritesAdmitted: initialSave?.spritesAdmitted ?? 0,
       totalAdmissions: initialSave?.totalAdmissions ?? 0,
@@ -203,6 +209,11 @@ export default function App() {
       if (!next) setPopups([]);
       return next;
     });
+  }, []);
+
+  const handleChangeGameSpeed = useCallback((speed: GameSpeed) => {
+    soundEngine.unlock();
+    setGameSpeed(speed);
   }, []);
 
   const handleSaveNow = useCallback(() => {
@@ -363,7 +374,7 @@ export default function App() {
   }, []);
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#26492D]">
+    <main className="relative h-screen w-screen touch-none overflow-hidden bg-[#26492D] select-none">
       <GameCanvas
         initialSave={initialSave}
         autoStreamUnlocked={autoStreamUnlocked}
@@ -372,6 +383,7 @@ export default function App() {
         sfxVolume={sfxVolume}
         densityPreset={densityPreset}
         showFloatingPopups={showFloatingPopups}
+        gameSpeed={gameSpeed}
         autoZoom={autoZoom}
         onAutoZoomChange={setAutoZoom}
         onMetricsUpdate={handleMetricsUpdate}
@@ -412,6 +424,8 @@ export default function App() {
           showHint={showHint}
           zenMode={zenMode}
           onToggleZenMode={handleToggleZenMode}
+          gameSpeed={gameSpeed}
+          onChangeGameSpeed={handleChangeGameSpeed}
         />
       )}
 
@@ -429,6 +443,8 @@ export default function App() {
           onChangeDensityPreset={handleChangeDensityPreset}
           showFloatingPopups={showFloatingPopups}
           onToggleFloatingPopups={handleToggleFloatingPopups}
+          gameSpeed={gameSpeed}
+          onChangeGameSpeed={handleChangeGameSpeed}
           onSaveNow={handleSaveNow}
           onHardReset={handleHardReset}
           onResume={() => setMenuOpen(false)}

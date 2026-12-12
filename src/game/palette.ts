@@ -75,6 +75,8 @@ export function getInkOutlineMaterial(): THREE.MeshBasicMaterial {
 }
 
 export function resetPaletteCaches(): void {
+  cachedToonGradient?.dispose();
+  sharedInkOutlineMaterial?.dispose();
   cachedToonGradient = null;
   sharedInkOutlineMaterial = null;
 }

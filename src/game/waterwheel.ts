@@ -38,7 +38,8 @@ export interface WaterwheelContext {
   update: (
     dt: number,
     activeEvent?: ClearingEventId | null,
-    petalFrenzyActive?: boolean
+    petalFrenzyActive?: boolean,
+    skipVisualSync?: boolean
   ) => void;
   getRPM: () => number;
 }
@@ -621,7 +622,8 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
   const update = (
     dt: number,
     activeEvent: ClearingEventId | null = null,
-    petalFrenzyActive = false
+    petalFrenzyActive = false,
+    skipVisualSync = false
   ) => {
     if (!isDragging) {
       // Sluice Channel Tuning & Overdrive Flywheel reduce water drag so spins glide longer
@@ -663,39 +665,45 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
       angle += omega * dt;
     }
 
-    rotor.rotation.y = angle;
+    if (!skipVisualSync) {
+      rotor.rotation.y = angle;
+    }
     upgradePopScale = THREE.MathUtils.damp(upgradePopScale, 1.0, 9.5, dt);
-    rotor.scale.setScalar(upgradePopScale);
+    if (!skipVisualSync) {
+      rotor.scale.setScalar(upgradePopScale);
+    }
 
     // Animate Hub Overcharge Ring
-    if (overchargeVisualProgress > 0.01) {
-      overchargeGroup.visible = true;
-      overchargeGroup.rotation.y += dt * (0.9 + overchargeVisualProgress * 2.2);
-      overchargeBaseMat.opacity = 0.14 + overchargeVisualProgress * 0.42;
-      overchargeBaseMat.color.setHex(
-        overchargeVisualProgress >= 0.99 ? 0xf7fbff : 0xffd166
-      );
-      const exactLit = overchargeVisualProgress * OVERCHARGE_SEGMENTS;
-      for (let s = 0; s < OVERCHARGE_SEGMENTS; s++) {
-        const seg = overchargeSegments[s];
-        const segFill = THREE.MathUtils.clamp(exactLit - s, 0, 1);
-        if (segFill > 0.02) {
-          seg.mesh.visible = true;
-          seg.mat.opacity = 0.35 + segFill * 0.62;
-          seg.mat.color.setHex(
-            overchargeVisualProgress >= 0.99 ? 0x6ee7b7 : s % 2 === 0 ? 0xffd166 : 0xf2e8cf
-          );
-          const pulse =
-            overchargeVisualProgress >= 0.99
-              ? 1.15 + Math.sin(performance.now() * 0.015 + s * 0.4) * 0.12
-              : 0.75 + segFill * 0.3;
-          seg.mesh.scale.setScalar(pulse);
-        } else {
-          seg.mesh.visible = false;
+    if (!skipVisualSync) {
+      if (overchargeVisualProgress > 0.01) {
+        overchargeGroup.visible = true;
+        overchargeGroup.rotation.y += dt * (0.9 + overchargeVisualProgress * 2.2);
+        overchargeBaseMat.opacity = 0.14 + overchargeVisualProgress * 0.42;
+        overchargeBaseMat.color.setHex(
+          overchargeVisualProgress >= 0.99 ? 0xf7fbff : 0xffd166
+        );
+        const exactLit = overchargeVisualProgress * OVERCHARGE_SEGMENTS;
+        for (let s = 0; s < OVERCHARGE_SEGMENTS; s++) {
+          const seg = overchargeSegments[s];
+          const segFill = THREE.MathUtils.clamp(exactLit - s, 0, 1);
+          if (segFill > 0.02) {
+            seg.mesh.visible = true;
+            seg.mat.opacity = 0.35 + segFill * 0.62;
+            seg.mat.color.setHex(
+              overchargeVisualProgress >= 0.99 ? 0x6ee7b7 : s % 2 === 0 ? 0xffd166 : 0xf2e8cf
+            );
+            const pulse =
+              overchargeVisualProgress >= 0.99
+                ? 1.15 + Math.sin(performance.now() * 0.015 + s * 0.4) * 0.12
+                : 0.75 + segFill * 0.3;
+            seg.mesh.scale.setScalar(pulse);
+          } else {
+            seg.mesh.visible = false;
+          }
         }
+      } else {
+        overchargeGroup.visible = false;
       }
-    } else {
-      overchargeGroup.visible = false;
     }
 
     // Animate Expanding Shockwave Ripple
@@ -705,7 +713,7 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
       if (p >= 1) {
         shockwaveElapsed = -1;
         shockwaveGroup.visible = false;
-      } else {
+      } else if (!skipVisualSync) {
         const eased = 1 - Math.pow(1 - p, 2.2);
         const expandScale = 1 + eased * 3.85;
         shockwaveGroup.scale.set(expandScale, 1, expandScale);
@@ -751,18 +759,24 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
         w.life += dt;
         w.x += w.vx * dt;
         w.z += w.vz * dt;
-        const prog = w.life / w.maxLife;
-        const s = Math.max(0.01, Math.sin(prog * Math.PI) * w.size);
-        splashDummy.position.set(w.x, -0.125, w.z);
-        splashDummy.scale.set(s * 1.4, s * 0.24, s * 1.4);
-      } else {
+        if (!skipVisualSync) {
+          const prog = w.life / w.maxLife;
+          const s = Math.max(0.01, Math.sin(prog * Math.PI) * w.size);
+          splashDummy.position.set(w.x, -0.125, w.z);
+          splashDummy.scale.set(s * 1.4, s * 0.24, s * 1.4);
+        }
+      } else if (!skipVisualSync) {
         splashDummy.position.set(0, -25, 0);
         splashDummy.scale.setScalar(0.001);
       }
-      splashDummy.updateMatrix();
-      wakeInst.setMatrixAt(i, splashDummy.matrix);
+      if (!skipVisualSync) {
+        splashDummy.updateMatrix();
+        wakeInst.setMatrixAt(i, splashDummy.matrix);
+      }
     }
-    wakeInst.instanceMatrix.needsUpdate = true;
+    if (!skipVisualSync) {
+      wakeInst.instanceMatrix.needsUpdate = true;
+    }
 
     for (let i = 0; i < MAX_SPLASH; i++) {
       const s = splashes[i];
@@ -772,18 +786,24 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
         s.y += s.vy * dt;
         s.z += s.vz * dt;
         s.vy -= 9.5 * dt;
-        const progress = s.life / s.maxLife;
-        const scale = Math.max(0.01, (1 - progress) * 1.15);
-        splashDummy.position.set(s.x, s.y, s.z);
-        splashDummy.scale.setScalar(scale);
-      } else {
+        if (!skipVisualSync) {
+          const progress = s.life / s.maxLife;
+          const scale = Math.max(0.01, (1 - progress) * 1.15);
+          splashDummy.position.set(s.x, s.y, s.z);
+          splashDummy.scale.setScalar(scale);
+        }
+      } else if (!skipVisualSync) {
         splashDummy.position.set(0, -20, 0);
         splashDummy.scale.setScalar(0.001);
       }
-      splashDummy.updateMatrix();
-      splashInst.setMatrixAt(i, splashDummy.matrix);
+      if (!skipVisualSync) {
+        splashDummy.updateMatrix();
+        splashInst.setMatrixAt(i, splashDummy.matrix);
+      }
     }
-    splashInst.instanceMatrix.needsUpdate = true;
+    if (!skipVisualSync) {
+      splashInst.instanceMatrix.needsUpdate = true;
+    }
   };
 
   const getRPM = () => (Math.abs(omega) * 60) / (Math.PI * 2);

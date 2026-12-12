@@ -37,7 +37,9 @@ import {
   BladeTier,
   BloomSkillKey,
   FloatingPopup,
+  GAME_SPEEDS,
   GameMetrics,
+  GameSpeed,
   MILESTONES,
   MilestoneSpec,
   OfflineEarnings,
@@ -68,6 +70,8 @@ interface GameHUDProps {
   showHint: boolean;
   zenMode: boolean;
   onToggleZenMode: () => void;
+  gameSpeed: GameSpeed;
+  onChangeGameSpeed: (speed: GameSpeed) => void;
 }
 
 type DockTab = 'blades' | 'sanctuary' | 'bloomTree' | 'bloom';
@@ -241,6 +245,8 @@ export function GameHUD({
   showHint,
   zenMode,
   onToggleZenMode,
+  gameSpeed,
+  onChangeGameSpeed,
 }: GameHUDProps) {
   const [activeTab, setActiveTab] = useState<DockTab>('blades');
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -554,7 +560,7 @@ export function GameHUD({
           )}
 
           {milestonesOpen && (
-            <div className="max-h-[48vh] w-[min(88vw,325px)] overflow-y-auto rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.86)] p-2.5 shadow-md backdrop-blur-[6px]">
+            <div className="touch-pan-y max-h-[48vh] w-[min(88vw,325px)] overflow-y-auto rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.86)] p-2.5 shadow-md backdrop-blur-[6px]">
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <span className="font-display text-xs font-bold text-[#141A17]">
                   Sanctuary Milestones
@@ -773,6 +779,34 @@ export function GameHUD({
             </div>
 
             <div className="h-5 w-px bg-[rgba(20,26,23,0.2)]" aria-hidden="true" />
+
+            <div
+              role="group"
+              aria-label="Simulation speed"
+              className="flex h-7 shrink-0 items-center overflow-hidden rounded-lg border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.58)]"
+            >
+              {GAME_SPEEDS.map((spd, idx) => {
+                const active = gameSpeed === spd;
+                return (
+                  <button
+                    key={spd}
+                    type="button"
+                    onClick={() => onChangeGameSpeed(spd)}
+                    aria-pressed={active}
+                    title={`Set simulation speed to ${spd}x`}
+                    className={`font-mono-tabular flex h-full cursor-pointer items-center justify-center px-1.5 text-[11px] font-bold transition-colors ${
+                      idx > 0 ? 'border-l border-[rgba(20,26,23,0.2)]' : ''
+                    } ${
+                      active
+                        ? 'bg-[#386641]/90 text-[#F4EEDC]'
+                        : 'text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
+                    }`}
+                  >
+                    {spd}x
+                  </button>
+                );
+              })}
+            </div>
 
             {metrics.autoStreamUnlocked ? (
               <button
@@ -1126,7 +1160,7 @@ export function GameHUD({
                   Cap {metrics.activeSpriteCap.toLocaleString()} / 1,500
                 </span>
               </div>
-              <div className="grid max-h-[26vh] grid-cols-1 gap-1.5 overflow-y-auto sm:max-h-none sm:grid-cols-2 sm:overflow-visible">
+              <div className="touch-pan-y grid max-h-[26vh] grid-cols-1 gap-1.5 overflow-y-auto sm:max-h-none sm:grid-cols-2 sm:overflow-visible">
                 {SANCTUARY_ORDER.map((key) => {
                   const spec = SANCTUARY_UPGRADES[key];
                   const level = metrics.sanctuaryLevels[key];
@@ -1205,7 +1239,7 @@ export function GameHUD({
                 </div>
               </div>
 
-              <div className="grid max-h-[26vh] grid-cols-1 gap-1.5 overflow-y-auto sm:max-h-none sm:grid-cols-2 sm:overflow-visible">
+              <div className="touch-pan-y grid max-h-[26vh] grid-cols-1 gap-1.5 overflow-y-auto sm:max-h-none sm:grid-cols-2 sm:overflow-visible">
                 {BLOOM_SKILL_ORDER.map((key) => {
                   const spec = BLOOM_SKILLS[key];
                   const unlocked = metrics.bloomSkills[key];

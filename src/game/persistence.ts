@@ -3,9 +3,11 @@ import {
   BladeTier,
   BloomSkillsState,
   DensityPreset,
+  GameSpeed,
   MILESTONES,
   OfflineEarnings,
   SANCTUARY_UPGRADES,
+  getDefaultDensityPreset,
 } from './types';
 
 const STORAGE_KEY = 'willowwheel_clearing_save_v1';
@@ -42,6 +44,7 @@ export interface SavedGameState {
   sfxVolume: number;
   densityPreset: DensityPreset;
   showFloatingPopups: boolean;
+  gameSpeed: GameSpeed;
   lastSavedTimestamp: number;
 }
 
@@ -86,9 +89,11 @@ export function loadGameState(): SavedGameState | null {
 
     const rawDensity = parsed.densityPreset;
     const densityPreset: DensityPreset =
-      rawDensity === 'performance' || rawDensity === 'ultra'
+      rawDensity === 'performance' ||
+      rawDensity === 'balanced' ||
+      rawDensity === 'ultra'
         ? rawDensity
-        : 'balanced';
+        : getDefaultDensityPreset();
 
     const sfxVolume =
       typeof parsed.sfxVolume === 'number' && Number.isFinite(parsed.sfxVolume)
@@ -100,6 +105,8 @@ export function loadGameState(): SavedGameState | null {
       typeof parsed.autoStreamUnlocked === 'boolean'
         ? parsed.autoStreamUnlocked
         : Boolean(parsed.autoSpin && totalAdmissions >= 12);
+    const gameSpeed: GameSpeed =
+      parsed.gameSpeed === 2 || parsed.gameSpeed === 3 ? parsed.gameSpeed : 1;
 
     return {
       version: 1,
@@ -136,6 +143,7 @@ export function loadGameState(): SavedGameState | null {
         typeof parsed.showFloatingPopups === 'boolean'
           ? parsed.showFloatingPopups
           : true,
+      gameSpeed,
       lastSavedTimestamp:
         typeof parsed.lastSavedTimestamp === 'number' &&
         Number.isFinite(parsed.lastSavedTimestamp)

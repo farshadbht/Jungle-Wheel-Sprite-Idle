@@ -325,6 +325,7 @@ export function buildStreamSurprises(scene: THREE.Scene): StreamSurprisesContext
   let nextSpawnAt = 6.5;
   let spawnToggle = 0;
   let frenzyPetalAccum = 0;
+  let lastElapsed = 0;
 
   const spawnLotus = () => {
     lotusActive = true;
@@ -404,6 +405,7 @@ export function buildStreamSurprises(scene: THREE.Scene): StreamSurprisesContext
     activeEvent: ClearingEventId | null,
     petalFrenzyActive: boolean
   ) => {
+    lastElapsed = elapsed;
     // Periodic spawn scheduler for Golden Lotus Blossoms & Mossy Logs
     if (elapsed >= nextSpawnAt) {
       const eventBoost =
@@ -516,7 +518,7 @@ export function buildStreamSurprises(scene: THREE.Scene): StreamSurprisesContext
     logActive = false;
     lotusGroup.visible = false;
     logGroup.visible = false;
-    nextSpawnAt = 6.5;
+    nextSpawnAt = lastElapsed + 6.5;
     spawnToggle = 0;
     for (let i = 0; i < MAX_PARTICLES; i++) {
       particles[i].life = 1;
