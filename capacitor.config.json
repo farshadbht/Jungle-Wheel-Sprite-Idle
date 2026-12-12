@@ -1,0 +1,9 @@
+{
+  "appId": "com.farshadbht.willowwheel",
+  "appName": "Willowwheel Clearing",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#26492D",
+    "allowMixedContent": false
+  }
+}
