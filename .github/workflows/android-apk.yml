@@ -76,7 +76,7 @@ jobs:
           cleaned = artwork.convert("RGB")
           background_rgb = (38, 73, 45)
           for corner in ((0, 0), (cleaned.width - 1, 0), (0, cleaned.height - 1), (cleaned.width - 1, cleaned.height - 1)):
-              ImageDraw.floodfill(cleaned, corner, background_rgb, thresh=30)
+              ImageDraw.floodfill(cleaned, corner, background_rgb, thresh=100)
           artwork = cleaned.convert("RGBA")
           res = Path("android/app/src/main/res")
           densities = {
