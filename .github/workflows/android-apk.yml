@@ -61,6 +61,7 @@ jobs:
           from PIL import Image
 
           encoded = Path("assets/app-icon.webp.b64").read_text().strip()
+          encoded += "=" * (-len(encoded) % 4)
           artwork = Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGBA")
           res = Path("android/app/src/main/res")
           densities = {
