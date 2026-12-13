@@ -58,11 +58,26 @@ jobs:
           import base64
           import io
           from pathlib import Path
-          from PIL import Image
+          from PIL import Image, ImageChops, ImageDraw
 
           encoded = Path("assets/app-icon.webp.b64").read_text().strip()
           encoded += "=" * (-len(encoded) % 4)
           artwork = Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGBA")
+
+          # The source artwork is a rounded-square image on a white 1024px canvas.
+          # Crop the white outer canvas, then replace white pixels connected to each
+          # rounded corner with the adaptive icon background color to avoid a halo.
+          white = Image.new("RGBA", artwork.size, (255, 255, 255, 255))
+          bounds = ImageChops.difference(artwork, white).convert("L").point(
+              lambda value: 255 if value > 24 else 0
+          ).getbbox()
+          if bounds:
+              artwork = artwork.crop(bounds)
+          cleaned = artwork.convert("RGB")
+          background_rgb = (38, 73, 45)
+          for corner in ((0, 0), (cleaned.width - 1, 0), (0, cleaned.height - 1), (cleaned.width - 1, cleaned.height - 1)):
+              ImageDraw.floodfill(cleaned, corner, background_rgb, thresh=30)
+          artwork = cleaned.convert("RGBA")
           res = Path("android/app/src/main/res")
           densities = {
               "mdpi": 1,
@@ -79,14 +94,10 @@ jobs:
               artwork.resize((legacy_size, legacy_size), Image.Resampling.LANCZOS).save(folder / "ic_launcher.png")
               artwork.resize((legacy_size, legacy_size), Image.Resampling.LANCZOS).save(folder / "ic_launcher_round.png")
 
-              # Adaptive icon foreground: keep the complete illustration inside Android's safe zone.
-              canvas_size = 108
-              safe_size = 72
-              foreground = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
-              icon = artwork.resize((safe_size, safe_size), Image.Resampling.LANCZOS)
-              foreground.alpha_composite(icon, ((canvas_size - safe_size) // 2, (canvas_size - safe_size) // 2))
-              px = round(canvas_size * scale)
-              foreground.resize((px, px), Image.Resampling.LANCZOS).save(folder / "ic_launcher_foreground.png")
+              # Full-bleed adaptive foreground; its corner pixels match the background,
+              # so Android's launcher mask cannot reveal a white border or colored halo.
+              canvas_size = round(108 * scale)
+              artwork.resize((canvas_size, canvas_size), Image.Resampling.LANCZOS).save(folder / "ic_launcher_foreground.png")
 
           values = res / "values"
           values.mkdir(parents=True, exist_ok=True)
