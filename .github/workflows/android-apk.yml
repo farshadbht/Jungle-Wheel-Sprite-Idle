@@ -73,6 +73,9 @@ jobs:
           ).getbbox()
           if bounds:
               artwork = artwork.crop(bounds)
+          # Trim the remaining thin white keyline inside the rounded artwork edge.
+          inset = 8
+          artwork = artwork.crop((inset, inset, artwork.width - inset, artwork.height - inset))
           cleaned = artwork.convert("RGB")
           background_rgb = (38, 73, 45)
           for corner in ((0, 0), (cleaned.width - 1, 0), (0, cleaned.height - 1), (cleaned.width - 1, cleaned.height - 1)):
