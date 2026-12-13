@@ -402,6 +402,23 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    const flushSave = () => {
+      saveNowFnRef.current?.();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushSave();
+      }
+    };
+    window.addEventListener('pagehide', flushSave);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flushSave);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
+
   return (
     <main className="relative h-dvh w-dvw touch-none overflow-hidden bg-[#26492D] select-none">
       <GameCanvas

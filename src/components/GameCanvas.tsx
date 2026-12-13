@@ -1185,6 +1185,8 @@ export function GameCanvas({
     window.addEventListener('beforeunload', onBeforeUnload);
     window.addEventListener('pagehide', onBeforeUnload);
     document.addEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('freeze', onBeforeUnload);
+    document.addEventListener('pause', onBeforeUnload);
 
     if (isSoftwareGl) {
       frameId = window.setTimeout(tick, 16);
@@ -1204,6 +1206,8 @@ export function GameCanvas({
       window.removeEventListener('beforeunload', onBeforeUnload);
       window.removeEventListener('pagehide', onBeforeUnload);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      document.removeEventListener('freeze', onBeforeUnload);
+      document.removeEventListener('pause', onBeforeUnload);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('orientationchange', onOrientationChange);
       window.visualViewport?.removeEventListener('resize', onResize);

@@ -11,6 +11,7 @@ on:
       - "package.json"
       - "capacitor.config.json"
       - "vite.config.ts"
+      - "tsconfig.json"
       - ".github/workflows/android-apk.yml"
 
 permissions:
@@ -41,8 +42,11 @@ jobs:
       - name: Build web game
         run: npm run build
 
-      - name: Generate Android project
-        run: npx cap add android
+      - name: Initialize Android project if needed
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
 
       - name: Sync game into Android project
         run: npx cap sync android
@@ -68,7 +72,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

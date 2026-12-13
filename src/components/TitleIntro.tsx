@@ -38,7 +38,7 @@ export function TitleIntro({ savedGame, onEnter }: TitleIntroProps) {
       aria-modal="true"
       aria-label="Willowwheel Clearing Title Screen"
       onPointerDown={() => onEnter()}
-      className="fixed inset-0 z-30 flex cursor-pointer items-center justify-center bg-[#141A17]/25 p-4 select-none"
+      className="safe-modal-pad fixed inset-0 z-30 flex cursor-pointer items-center justify-center bg-[#141A17]/25 select-none"
     >
       <div className="flex w-full max-w-[430px] flex-col items-center rounded-2xl border border-[rgba(20,26,23,0.38)] bg-[rgba(244,238,220,0.82)] px-6 py-6 text-center shadow-lg backdrop-blur-[6px] sm:px-7 sm:py-7">
         {/* Cel-Shaded Waterwheel & Lotus Emblem */}

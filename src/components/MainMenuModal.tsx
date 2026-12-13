@@ -122,7 +122,7 @@ export function MainMenuModal({
       aria-modal="true"
       aria-label="Sanctuary Menu & Settings"
       onClick={onResume}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#141A17]/38 p-3 sm:p-5"
+      className="safe-modal-pad fixed inset-0 z-40 flex items-center justify-center bg-[#141A17]/38"
     >
       <div
         onClick={(e) => e.stopPropagation()}

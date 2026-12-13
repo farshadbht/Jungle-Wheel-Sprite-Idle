@@ -407,7 +407,7 @@ export function GameHUD({
   if (zenMode) {
     return (
       <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
-        <div className="pointer-events-auto fixed top-2.5 right-2.5 sm:top-4 sm:right-4">
+        <div className="safe-hud-zen pointer-events-auto fixed">
           <button
             type="button"
             onClick={onToggleZenMode}
@@ -508,7 +508,7 @@ export function GameHUD({
       ))}
 
       {/* Top Corner HUD Row */}
-      <div className="flex flex-wrap items-start justify-between gap-1.5 p-2 sm:p-3.5 lg:flex-nowrap">
+      <div className="safe-hud-top flex flex-wrap items-start justify-between gap-1.5 lg:flex-nowrap">
         {/* Top-Left: Slim Counter Strip + Compact Pill Badges */}
         <div className="pointer-events-auto order-1 flex max-w-full flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] px-2.5 py-1.5 shadow-sm backdrop-blur-[6px]">
@@ -1125,7 +1125,7 @@ export function GameHUD({
       )}
 
       {/* Bottom Wide Compact Upgrade & Bloom Dock */}
-      <div className="pointer-events-none fixed bottom-2 left-1/2 flex w-[min(94vw,56rem)] -translate-x-1/2 flex-col items-center gap-1.5 sm:bottom-3">
+      <div className="safe-hud-bottom pointer-events-none fixed left-1/2 flex w-[min(94vw,56rem)] -translate-x-1/2 flex-col items-center gap-1.5">
         {showHint && (
           <div className="rounded-full border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.62)] px-3 py-0.5 text-center shadow-sm backdrop-blur-[6px]">
             <p className="text-[11px] font-medium text-[#141A17]">
