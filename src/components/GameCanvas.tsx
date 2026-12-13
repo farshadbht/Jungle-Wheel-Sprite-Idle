@@ -17,6 +17,9 @@ import {
   FloatingPopup,
   GameMetrics,
   GameSpeed,
+  RESTORATIONS,
+  RESTORATION_STAGE_NAMES,
+  RestorationKey,
   SANCTUARY_UPGRADES,
   SanctuaryUpgradeKey,
   WorldPopupEvent,
@@ -49,6 +52,7 @@ interface GameCanvasProps {
   registerSaveNowFn: (fn: () => void) => void;
   registerSanctuaryUpgradeFn: (fn: (key: SanctuaryUpgradeKey) => boolean) => void;
   registerUnlockBloomSkillFn: (fn: (key: BloomSkillKey) => boolean) => void;
+  registerRestoreLandmarkFn: (fn: (key: RestorationKey) => boolean) => void;
   registerBloomFn: (fn: () => boolean) => void;
   registerCollectOfflineFn: (fn: (amount: number) => void) => void;
   registerHardResetFn: (fn: () => void) => void;
@@ -90,6 +94,7 @@ export function GameCanvas({
   registerSaveNowFn,
   registerSanctuaryUpgradeFn,
   registerUnlockBloomSkillFn,
+  registerRestoreLandmarkFn,
   registerBloomFn,
   registerCollectOfflineFn,
   registerHardResetFn,
@@ -125,6 +130,7 @@ export function GameCanvas({
     registerSaveNowFn,
     registerSanctuaryUpgradeFn,
     registerUnlockBloomSkillFn,
+    registerRestoreLandmarkFn,
     registerBloomFn,
     registerCollectOfflineFn,
     registerHardResetFn,
@@ -141,6 +147,7 @@ export function GameCanvas({
     registerSaveNowFn,
     registerSanctuaryUpgradeFn,
     registerUnlockBloomSkillFn,
+    registerRestoreLandmarkFn,
     registerBloomFn,
     registerCollectOfflineFn,
     registerHardResetFn,
@@ -170,11 +177,17 @@ export function GameCanvas({
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    const aspect = width / height;
+    const aspect = Math.max(0.4, width / Math.max(1, height));
     const getFrustumSize = (asp: number) => (asp < 1 ? 21.5 : 16.5);
     let frustumSize = getFrustumSize(aspect);
 
-    // Crisp 45-degree isometric OrthographicCamera with smooth progression zoom
+    const DEFAULT_PAN_X = 0.4;
+    const PAN_Y = 0.4;
+    const DEFAULT_PAN_Z = -0.2;
+    const CAM_OFFSET_X = 22 - DEFAULT_PAN_X;
+    const CAM_OFFSET_Z = 22 - DEFAULT_PAN_Z;
+
+    // Crisp 45-degree isometric OrthographicCamera with smooth progression zoom & pan
     const camera = new THREE.OrthographicCamera(
       (-frustumSize * aspect) / 2,
       (frustumSize * aspect) / 2,
@@ -183,8 +196,8 @@ export function GameCanvas({
       0.1,
       120
     );
-    camera.position.set(22, 22, 22);
-    camera.lookAt(0.4, 0.4, -0.2);
+    camera.position.set(CAM_OFFSET_X + DEFAULT_PAN_X, 22, CAM_OFFSET_Z + DEFAULT_PAN_Z);
+    camera.lookAt(DEFAULT_PAN_X, PAN_Y, DEFAULT_PAN_Z);
     camera.zoom = 1.1;
     camera.updateProjectionMatrix();
 
@@ -200,7 +213,7 @@ export function GameCanvas({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -235,6 +248,7 @@ export function GameCanvas({
     sunLight.shadow.camera.far = 65;
     sunLight.shadow.bias = -0.0005;
     sunLight.shadow.normalBias = 0.025;
+    sunLight.shadow.radius = 3;
     scene.add(sunLight);
 
     const rimLight = new THREE.DirectionalLight(0xa3d8f4, 0.45);
@@ -307,11 +321,14 @@ export function GameCanvas({
         version: 1,
         dewdrops: stats.dewdrops,
         totalDewdropsEarned: stats.totalDewdropsEarned,
+        amberSap: stats.amberSap,
+        totalAmberSapEarned: stats.totalAmberSapEarned,
         spritesAdmitted: stats.spritesAdmitted,
         totalAdmissions: stats.totalAdmissions,
         sanctuaryBlooms: stats.sanctuaryBlooms,
         availableBlooms: stats.availableBlooms,
         bloomSkills: stats.bloomSkills,
+        restorations: stats.restorations,
         bladeTier: wheel.bladeTier,
         cabinUpgrades: {
           path: stats.sanctuaryLevels.path,
@@ -344,14 +361,18 @@ export function GameCanvas({
     );
     spritesRefPlaceholder = sprites;
 
+    const DRAG_RING_SCALES: Record<BladeTier, number> = {
+      1: 1.0,
+      2: 1.06,
+      3: 1.14,
+      4: 1.2,
+      5: 1.26,
+      6: 1.32,
+    };
+    const getDragRingScale = (tier: BladeTier) => DRAG_RING_SCALES[tier];
+
     if (initialSaveRef.current) {
-      dragRing.scale.setScalar(
-        initialSaveRef.current.bladeTier === 3
-          ? 1.18
-          : initialSaveRef.current.bladeTier === 2
-            ? 1.06
-            : 1.0
-      );
+      dragRing.scale.setScalar(getDragRingScale(initialSaveRef.current.bladeTier));
     }
 
     // Register Blade, Sanctuary, Bloom Skill, Prestige, Offline Collect & Hard Reset Handlers
@@ -363,6 +384,8 @@ export function GameCanvas({
         totalAdmissions: stats.totalAdmissions,
         dewdrops: stats.dewdrops,
         totalDewdropsEarned: stats.totalDewdropsEarned,
+        amberSap: stats.amberSap,
+        totalAmberSapEarned: stats.totalAmberSapEarned,
         rpm: wheel.getRPM(),
         canopyCombo: stats.canopyCombo,
         bestBounceCombo: stats.bestBounceCombo,
@@ -375,6 +398,7 @@ export function GameCanvas({
         sanctuaryBlooms: stats.sanctuaryBlooms,
         availableBlooms: stats.availableBlooms,
         bloomSkills: stats.bloomSkills,
+        restorations: stats.restorations,
         bloomMilestone: stats.bloomMilestone,
         bloomsToGain: stats.bloomsToGain,
         dewdropMultiplier: stats.dewdropMultiplier,
@@ -411,13 +435,14 @@ export function GameCanvas({
 
     callbacksRef.current.registerUpgradeFn(() => {
       const currentTier = wheel.bladeTier;
-      if (currentTier >= 3) return false;
+      if (currentTier >= 6) return false;
       const nextTier = (currentTier + 1) as BladeTier;
       const nextCost = BLADE_TIERS[nextTier].cost;
-      if (!sprites.spendDewdrops(nextCost)) return false;
+      const nextSapCost = BLADE_TIERS[nextTier].amberSapCost ?? 0;
+      if (!sprites.spendResources(nextCost, nextSapCost)) return false;
 
       wheel.setBladeTier(nextTier);
-      dragRing.scale.setScalar(nextTier === 3 ? 1.18 : 1.06);
+      dragRing.scale.setScalar(getDragRingScale(nextTier));
       soundEngine.playUpgrade();
       handleWorldPopup({
         text: BLADE_TIERS[nextTier].name,
@@ -470,7 +495,15 @@ export function GameCanvas({
             ? { x: -6.8, y: 1.8, z: 8.8 }
             : key === 'acornMagnet'
               ? { x: -3.3, y: 2.3, z: -1.6 }
-              : { x: 0, y: 2.1, z: 0 };
+              : key === 'resonantChimes'
+                ? { x: 0.4, y: 2.1, z: -7.0 }
+                : key === 'otterHerders'
+                  ? { x: -2.2, y: 1.6, z: 4.5 }
+                  : key === 'everflowLatch'
+                    ? { x: 2.2, y: 1.9, z: 0 }
+                    : key === 'sanctuaryRelic'
+                      ? { x: 5.8, y: 2.6, z: 0 }
+                      : { x: 0, y: 2.1, z: 0 };
       handleWorldPopup({
         text: BLOOM_SKILLS[key].name,
         subtext: 'Sanctuary Bloom Skill Unlocked',
@@ -484,13 +517,47 @@ export function GameCanvas({
       return true;
     });
 
+    callbacksRef.current.registerRestoreLandmarkFn((key: RestorationKey) => {
+      const ok = sprites.restoreLandmark(key);
+      if (!ok) return false;
+      const updatedStats = sprites.getStats();
+      const stage = updatedStats.restorations[key];
+      if (stage >= 3) {
+        soundEngine.playBloomPrestige();
+      } else {
+        soundEngine.playUpgrade();
+      }
+      const popupPos =
+        key === 'stoneBridge'
+          ? { x: 0.0, y: 2.3, z: 10.6 }
+          : key === 'mossShrine'
+            ? { x: 7.8, y: 2.5, z: -9.2 }
+            : key === 'redwoodLookout'
+              ? { x: -13.4, y: 3.4, z: -1.6 }
+              : { x: 2.4, y: 1.8, z: -14.8 };
+      handleWorldPopup({
+        text: RESTORATIONS[key].name,
+        subtext: `Stage ${stage}/3 · ${RESTORATION_STAGE_NAMES[stage]}`,
+        worldX: popupPos.x,
+        worldY: popupPos.y,
+        worldZ: popupPos.z,
+        variant: stage >= 3 ? 'bloom' : 'bounce',
+      });
+      saveNow();
+      pushMetricsNow();
+      return true;
+    });
+
     callbacksRef.current.registerBloomFn(() => {
       const ok = sprites.bloomSanctuary();
       if (!ok) return false;
       surprises.reset();
-      dragRing.scale.setScalar(1.0);
+      dragRing.scale.setScalar(getDragRingScale(wheel.bladeTier));
       soundEngine.playBloomPrestige();
       const updatedStats = sprites.getStats();
+      if (updatedStats.bloomSkills.everflowLatch) {
+        autoSpinRef.current = true;
+      }
       handleWorldPopup({
         text: 'Sanctuary Bloomed!',
         subtext: `×${updatedStats.dewdropMultiplier.toFixed(1)} Dewdrops`,
@@ -531,19 +598,46 @@ export function GameCanvas({
       renderer.compile(scene, camera);
     }
 
-    // Circular Flywheel Pointer / Touch Drag Raycasting
+    // Circular Flywheel Pointer / Touch Drag & Isometric Camera Panning
     const wheelPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.14);
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     const hitPoint = new THREE.Vector3();
+    const camForward = new THREE.Vector3();
+    const camRight = new THREE.Vector3();
+    const camUp = new THREE.Vector3();
+    const horizUp = new THREE.Vector3();
 
     const MIN_ZOOM = 0.50;
     const MAX_ZOOM = 2.2;
     let targetZoom = camera.zoom;
 
+    let panX = DEFAULT_PAN_X;
+    let panZ = DEFAULT_PAN_Z;
+    let targetPanX = DEFAULT_PAN_X;
+    let targetPanZ = DEFAULT_PAN_Z;
+
+    const clampPanTargets = (zoomValue: number) => {
+      const zoomT = THREE.MathUtils.clamp(
+        (zoomValue - 0.65) / (MAX_ZOOM - 0.65),
+        0,
+        1
+      );
+      const scale = THREE.MathUtils.lerp(0.65, 1.15, zoomT);
+      const minX = DEFAULT_PAN_X + (-8.5 - DEFAULT_PAN_X) * scale;
+      const maxX = DEFAULT_PAN_X + (9.5 - DEFAULT_PAN_X) * scale;
+      const minZ = DEFAULT_PAN_Z + (-9.5 - DEFAULT_PAN_Z) * scale;
+      const maxZ = DEFAULT_PAN_Z + (9.5 - DEFAULT_PAN_Z) * scale;
+      targetPanX = THREE.MathUtils.clamp(targetPanX, minX, maxX);
+      targetPanZ = THREE.MathUtils.clamp(targetPanZ, minZ, maxZ);
+    };
+
     let activePointerId: number | null = null;
+    let dragMode: 'none' | 'wheel' | 'pan' = 'none';
     let prevAngle = 0;
     let prevMoveTime = 0;
+    let prevPanClientX = 0;
+    let prevPanClientY = 0;
     let lastHoverRaycast = 0;
     let dragHaloTargetOpacity = 0.22;
 
@@ -563,9 +657,12 @@ export function GameCanvas({
         } catch {
           // Ignore
         }
+        if (dragMode === 'wheel') {
+          wheel.endDrag();
+          dragHaloTargetOpacity = 0.22;
+        }
         activePointerId = null;
-        wheel.endDrag();
-        dragHaloTargetOpacity = 0.22;
+        dragMode = 'none';
         setIsDragging(false);
       }
     };
@@ -578,19 +675,31 @@ export function GameCanvas({
       return true;
     };
 
+    const getWheelPlaneHit = (
+      clientX: number,
+      clientY: number
+    ): THREE.Vector3 | null => {
+      if (!updatePointerNdc(clientX, clientY)) return null;
+      raycaster.setFromCamera(pointerNdc, camera);
+      return raycaster.ray.intersectPlane(wheelPlane, hitPoint);
+    };
+
     const getPolarAngleAtPointer = (
       clientX: number,
       clientY: number
     ): number | null => {
-      if (!updatePointerNdc(clientX, clientY)) return null;
-      raycaster.setFromCamera(pointerNdc, camera);
-      const hit = raycaster.ray.intersectPlane(wheelPlane, hitPoint);
+      const hit = getWheelPlaneHit(clientX, clientY);
       if (!hit) return null;
       return Math.atan2(-hit.z, hit.x);
     };
 
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+
     const onPointerDown = (e: PointerEvent) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const isRightMouse = e.pointerType === 'mouse' && e.button === 2;
+      if (e.pointerType === 'mouse' && e.button !== 0 && !isRightMouse) return;
       soundEngine.unlock();
 
       if (e.pointerType === 'touch') {
@@ -606,7 +715,7 @@ export function GameCanvas({
 
       // Prioritize clickable stream surprises (Golden Lotus Blossoms & Mossy Logs)
       const targets = surprises.getHitTargets();
-      if (targets.length > 0 && updatePointerNdc(e.clientX, e.clientY)) {
+      if (!isRightMouse && targets.length > 0 && updatePointerNdc(e.clientX, e.clientY)) {
         raycaster.setFromCamera(pointerNdc, camera);
         const hits = raycaster.intersectObjects(targets, false);
         if (hits.length > 0) {
@@ -633,10 +742,44 @@ export function GameCanvas({
         }
       }
 
-      const angle = getPolarAngleAtPointer(e.clientX, e.clientY);
-      if (angle === null) return;
+      if (isRightMouse) {
+        activePointerId = e.pointerId;
+        dragMode = 'pan';
+        prevPanClientX = e.clientX;
+        prevPanClientY = e.clientY;
+        setIsDragging(true);
+        try {
+          renderer.domElement.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore if unsupported
+        }
+        return;
+      }
+
+      const hit = getWheelPlaneHit(e.clientX, e.clientY);
+      if (!hit) return;
+
+      const distFromOrigin = Math.hypot(hit.x, hit.z);
+      if (
+        camera.zoom > 1.18 &&
+        distFromOrigin > wheel.getBladeSpec().wheelRadius * 1.05
+      ) {
+        activePointerId = e.pointerId;
+        dragMode = 'pan';
+        prevPanClientX = e.clientX;
+        prevPanClientY = e.clientY;
+        setIsDragging(true);
+        try {
+          renderer.domElement.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore if unsupported
+        }
+        return;
+      }
+
       activePointerId = e.pointerId;
-      prevAngle = angle;
+      dragMode = 'wheel';
+      prevAngle = Math.atan2(-hit.z, hit.x);
       prevMoveTime = performance.now();
       wheel.startDrag();
       dragHaloTargetOpacity = 0.65;
@@ -665,6 +808,7 @@ export function GameCanvas({
               MIN_ZOOM,
               MAX_ZOOM
             );
+            clampPanTargets(targetZoom);
           }
           prevPinchDist = dist;
           return;
@@ -688,6 +832,33 @@ export function GameCanvas({
         }
         return;
       }
+
+      if (dragMode === 'pan') {
+        const dx = e.clientX - prevPanClientX;
+        const dy = e.clientY - prevPanClientY;
+        prevPanClientX = e.clientX;
+        prevPanClientY = e.clientY;
+
+        const rect = renderer.domElement.getBoundingClientRect();
+        if (rect.height > 0) {
+          const worldPerPixel = frustumSize / (rect.height * camera.zoom);
+          const dxWorld = dx * worldPerPixel;
+          const dyWorld = dy * worldPerPixel;
+
+          camera.updateMatrixWorld();
+          camera.getWorldDirection(camForward);
+          camRight.setFromMatrixColumn(camera.matrixWorld, 0);
+          camUp.setFromMatrixColumn(camera.matrixWorld, 1);
+          const forwardY = Math.abs(camForward.y) > 0.001 ? camForward.y : -0.57;
+          horizUp.copy(camUp).addScaledVector(camForward, -camUp.y / forwardY);
+
+          targetPanX += -camRight.x * dxWorld + horizUp.x * dyWorld;
+          targetPanZ += -camRight.z * dxWorld + horizUp.z * dyWorld;
+          clampPanTargets(targetZoom);
+        }
+        return;
+      }
+
       const angle = getPolarAngleAtPointer(e.clientX, e.clientY);
       if (angle === null) return;
 
@@ -726,14 +897,18 @@ export function GameCanvas({
       }
       const delta = THREE.MathUtils.clamp(-e.deltaY * 0.0018, -0.24, 0.24);
       targetZoom = THREE.MathUtils.clamp(targetZoom + delta, MIN_ZOOM, MAX_ZOOM);
+      clampPanTargets(targetZoom);
     };
 
     callbacksRef.current.registerResetCameraFn(() => {
       isManualZoomRef.current = false;
       callbacksRef.current.onAutoZoomChange(true);
       targetZoom = 1.08;
+      targetPanX = DEFAULT_PAN_X;
+      targetPanZ = DEFAULT_PAN_Z;
     });
 
+    renderer.domElement.addEventListener('contextmenu', onContextMenu);
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', finishDrag);
@@ -751,24 +926,42 @@ export function GameCanvas({
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
+    let disposed = false;
+    const orientationTimeouts: number[] = [];
+
     const onResize = () => {
-      if (!container) return;
+      if (!container || disposed) return;
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
-      const asp = w / h;
+      const asp = Math.max(0.4, w / Math.max(1, h));
       frustumSize = getFrustumSize(asp);
       camera.left = (-frustumSize * asp) / 2;
       camera.right = (frustumSize * asp) / 2;
       camera.top = frustumSize / 2;
       camera.bottom = -frustumSize / 2;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(
+        isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
+      );
       renderer.setSize(w, h);
+      renderer.render(scene, camera);
+    };
+    const onOrientationChange = () => {
+      while (orientationTimeouts.length > 0) {
+        const tid = orientationTimeouts.pop();
+        if (tid !== undefined) window.clearTimeout(tid);
+      }
+      onResize();
+      orientationTimeouts.push(window.setTimeout(onResize, 100));
+      orientationTimeouts.push(window.setTimeout(onResize, 300));
     };
     window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onOrientationChange);
+    window.visualViewport?.addEventListener('resize', onResize);
 
     let frameId = 0;
-    let disposed = false;
-    const clock = new THREE.Clock();
+    const timer = new THREE.Timer();
+    timer.connect(document);
     let simElapsed = 0;
     let lastHudSync = 0;
 
@@ -815,7 +1008,8 @@ export function GameCanvas({
 
     const tick = () => {
       if (disposed) return;
-      const realDt = Math.min(clock.getDelta(), 0.05);
+      timer.update();
+      const realDt = Math.min(timer.getDelta(), 0.05);
       const speed = gameSpeedRef.current;
       const simDt = realDt * speed;
 
@@ -838,7 +1032,13 @@ export function GameCanvas({
       env.update(simDt, simElapsed, wheelSpeedAbs, activeEventId);
       wildlife.update(simDt, simElapsed, wheelSpeedAbs, activeEventId);
       clearingDetails.update(simDt, simElapsed, activeEventId);
-      surprises.update(simDt, simElapsed, activeEventId, petalFrenzyActive);
+      surprises.update(
+        simDt,
+        simElapsed,
+        activeEventId,
+        petalFrenzyActive,
+        sprites.getSurpriseSpawnMult()
+      );
 
       // Smoothly interpolate scene lighting & atmosphere during clearing events (1x real-time)
       const targetBg =
@@ -949,6 +1149,12 @@ export function GameCanvas({
         camera.updateProjectionMatrix();
       }
 
+      clampPanTargets(camera.zoom);
+      panX = THREE.MathUtils.damp(panX, targetPanX, 14, realDt);
+      panZ = THREE.MathUtils.damp(panZ, targetPanZ, 14, realDt);
+      camera.position.set(CAM_OFFSET_X + panX, 22, CAM_OFFSET_Z + panZ);
+      camera.lookAt(panX, PAN_Y, panZ);
+
       const ringMat = dragRing.material as THREE.MeshBasicMaterial;
       const fastTarget =
         Math.abs(wheel.omega) > spec.flingThreshold
@@ -990,12 +1196,19 @@ export function GameCanvas({
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      while (orientationTimeouts.length > 0) {
+        const tid = orientationTimeouts.pop();
+        if (tid !== undefined) window.clearTimeout(tid);
+      }
       clearInterval(autosaveTimer);
       window.removeEventListener('beforeunload', onBeforeUnload);
       window.removeEventListener('pagehide', onBeforeUnload);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onOrientationChange);
+      window.visualViewport?.removeEventListener('resize', onResize);
       window.removeEventListener('blur', onWindowBlur);
+      renderer.domElement.removeEventListener('contextmenu', onContextMenu);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', finishDrag);
@@ -1043,8 +1256,10 @@ export function GameCanvas({
       geometries.forEach((g) => g.dispose());
       textures.forEach((t) => t.dispose());
       materials.forEach((m) => m.dispose());
+      wheel.dispose();
       resetPaletteCaches();
       envTarget.dispose();
+      timer.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);

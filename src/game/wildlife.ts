@@ -12,6 +12,8 @@ export interface WildlifeContext {
   ) => void;
 }
 
+type CritterKind = 'fox' | 'otter' | 'rabbit';
+
 interface CritterCuriosity {
   root: THREE.Group;
   body: THREE.Group;
@@ -27,7 +29,9 @@ interface CritterCuriosity {
   retreatDirZ: number;
   scurryTimer: number;
   phase: number;
-  isOtter: boolean;
+  kind: CritterKind;
+  hopProgress: number;
+  nextHopAt: number;
 }
 
 interface PerchedBird {
@@ -73,10 +77,10 @@ export function buildForestWildlife(scene: THREE.Scene): WildlifeContext {
   const birdGoldMat = createToonMaterial(PALETTE.windowGlow);
   const birdCoralMat = createToonMaterial(PALETTE.lotusPink);
 
-  // 1. Curious Foxes & River Otter (bank explorers that watch & react to flung sprites)
+  // 1. Curious Foxes, River Otters & Forest Rabbits (bank explorers that watch & react to flung sprites)
   const critters: CritterCuriosity[] = [];
 
-  const createFoxOrOtter = (
+  const createCritter = (
     x: number,
     y: number,
     z: number,
@@ -84,7 +88,7 @@ export function buildForestWildlife(scene: THREE.Scene): WildlifeContext {
     retreatX: number,
     retreatZ: number,
     phase: number,
-    isOtter: boolean
+    kind: CritterKind
   ) => {
     const root = new THREE.Group();
     root.position.set(x, y, z);
@@ -94,112 +98,180 @@ export function buildForestWildlife(scene: THREE.Scene): WildlifeContext {
     const body = new THREE.Group();
     root.add(body);
 
-    const coatMat = isOtter ? otterBrownMat : foxRustMat;
-
-    // Torso
-    const torso = new THREE.Mesh(
-      new THREE.CapsuleGeometry(isOtter ? 0.16 : 0.18, isOtter ? 0.28 : 0.22, 4, 10),
-      coatMat
-    );
-    torso.position.set(0, 0.24, 0);
-    torso.rotation.x = isOtter ? 0.55 : 0.32;
-    torso.castShadow = true;
-    addInkOutline(torso, 1.07);
-    body.add(torso);
-
-    // Cream chest bib
-    const chest = new THREE.Mesh(
-      new THREE.SphereGeometry(0.14, 8, 8),
-      isOtter ? tanMat : creamMat
-    );
-    chest.position.set(0, 0.24, 0.12);
-    chest.scale.set(0.9, 1.05, 0.72);
-    addInkOutline(chest, 1.07);
-    body.add(chest);
-
-    // Head group
-    const head = new THREE.Group();
-    head.position.set(0, isOtter ? 0.44 : 0.48, isOtter ? 0.18 : 0.14);
-    body.add(head);
-
-    const skull = new THREE.Mesh(
-      new THREE.SphereGeometry(isOtter ? 0.15 : 0.165, 10, 10),
-      coatMat
-    );
-    skull.scale.set(1.05, 0.92, 1.05);
-    skull.castShadow = true;
-    addInkOutline(skull, 1.07);
-    head.add(skull);
-
-    const snout = new THREE.Mesh(
-      new THREE.ConeGeometry(0.085, 0.16, 8),
-      isOtter ? tanMat : creamMat
-    );
-    snout.rotation.x = Math.PI / 2;
-    snout.position.set(0, -0.02, 0.16);
-    addInkOutline(snout, 1.08);
-    head.add(snout);
-
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), inkMat);
-    nose.position.set(0, -0.015, 0.24);
-    head.add(nose);
-
-    for (const side of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 6), inkMat);
-      eye.position.set(side * 0.08, 0.035, 0.125);
-      head.add(eye);
-    }
-
+    let head: THREE.Group;
+    let tail: THREE.Group;
     let earL: THREE.Mesh | undefined;
     let earR: THREE.Mesh | undefined;
-    if (!isOtter) {
-      const earGeo = new THREE.ConeGeometry(0.065, 0.16, 6);
+
+    if (kind === 'rabbit') {
+      const coatMat = phase % 2 < 1 ? creamMat : tanMat;
+
+      const torso = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 10, 8),
+        coatMat
+      );
+      torso.position.set(0, 0.16, 0);
+      torso.scale.set(0.95, 1.0, 1.18);
+      torso.castShadow = true;
+      addInkOutline(torso, 1.07);
+      body.add(torso);
+
+      head = new THREE.Group();
+      head.position.set(0, 0.31, 0.12);
+      body.add(head);
+
+      const skull = new THREE.Mesh(
+        new THREE.SphereGeometry(0.115, 10, 8),
+        coatMat
+      );
+      skull.scale.set(0.96, 0.94, 1.08);
+      skull.castShadow = true;
+      addInkOutline(skull, 1.08);
+      head.add(skull);
+
+      const nose = new THREE.Mesh(
+        new THREE.SphereGeometry(0.024, 6, 6),
+        birdCoralMat
+      );
+      nose.position.set(0, -0.01, 0.12);
+      head.add(nose);
+
+      for (const side of [-1, 1]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 6), inkMat);
+        eye.position.set(side * 0.062, 0.025, 0.09);
+        head.add(eye);
+      }
+
+      const earGeo = new THREE.CapsuleGeometry(0.032, 0.14, 3, 6);
       earL = new THREE.Mesh(earGeo, coatMat);
-      earL.position.set(-0.1, 0.16, -0.02);
-      earL.rotation.z = 0.22;
+      earL.position.set(-0.055, 0.17, -0.02);
+      earL.rotation.set(-0.15, 0, 0.18);
       addInkOutline(earL, 1.09);
       head.add(earL);
 
       earR = new THREE.Mesh(earGeo, coatMat);
-      earR.position.set(0.1, 0.16, -0.02);
-      earR.rotation.z = -0.22;
+      earR.position.set(0.055, 0.17, -0.02);
+      earR.rotation.set(-0.15, 0, -0.18);
       addInkOutline(earR, 1.09);
       head.add(earR);
-    } else {
-      for (const side of [-1, 1]) {
-        const ear = new THREE.Mesh(
-          new THREE.SphereGeometry(0.04, 6, 6),
-          coatMat
-        );
-        ear.position.set(side * 0.12, 0.09, -0.02);
-        addInkOutline(ear, 1.09);
-        head.add(ear);
-      }
-    }
 
-    // Fluffy / sleek tail
-    const tail = new THREE.Group();
-    tail.position.set(0, 0.12, -0.18);
-    body.add(tail);
+      tail = new THREE.Group();
+      tail.position.set(0, 0.12, -0.17);
+      body.add(tail);
 
-    const tailMesh = new THREE.Mesh(
-      new THREE.CapsuleGeometry(isOtter ? 0.065 : 0.09, isOtter ? 0.26 : 0.22, 4, 8),
-      coatMat
-    );
-    tailMesh.rotation.x = isOtter ? -1.15 : -0.82;
-    tailMesh.position.set(0, 0.08, -0.14);
-    tailMesh.castShadow = true;
-    addInkOutline(tailMesh, 1.07);
-    tail.add(tailMesh);
-
-    if (!isOtter) {
-      const tip = new THREE.Mesh(
-        new THREE.SphereGeometry(0.085, 8, 8),
+      const cottonTail = new THREE.Mesh(
+        new THREE.SphereGeometry(0.062, 8, 8),
         creamMat
       );
-      tip.position.set(0, 0.18, -0.26);
-      addInkOutline(tip, 1.08);
-      tail.add(tip);
+      addInkOutline(cottonTail, 1.09);
+      tail.add(cottonTail);
+    } else {
+      const isOtter = kind === 'otter';
+      const coatMat = isOtter ? otterBrownMat : foxRustMat;
+
+      // Torso
+      const torso = new THREE.Mesh(
+        new THREE.CapsuleGeometry(isOtter ? 0.16 : 0.18, isOtter ? 0.28 : 0.22, 4, 10),
+        coatMat
+      );
+      torso.position.set(0, 0.24, 0);
+      torso.rotation.x = isOtter ? 0.55 : 0.32;
+      torso.castShadow = true;
+      addInkOutline(torso, 1.07);
+      body.add(torso);
+
+      // Cream chest bib
+      const chest = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 8, 8),
+        isOtter ? tanMat : creamMat
+      );
+      chest.position.set(0, 0.24, 0.12);
+      chest.scale.set(0.9, 1.05, 0.72);
+      addInkOutline(chest, 1.07);
+      body.add(chest);
+
+      // Head group
+      head = new THREE.Group();
+      head.position.set(0, isOtter ? 0.44 : 0.48, isOtter ? 0.18 : 0.14);
+      body.add(head);
+
+      const skull = new THREE.Mesh(
+        new THREE.SphereGeometry(isOtter ? 0.15 : 0.165, 10, 10),
+        coatMat
+      );
+      skull.scale.set(1.05, 0.92, 1.05);
+      skull.castShadow = true;
+      addInkOutline(skull, 1.07);
+      head.add(skull);
+
+      const snout = new THREE.Mesh(
+        new THREE.ConeGeometry(0.085, 0.16, 8),
+        isOtter ? tanMat : creamMat
+      );
+      snout.rotation.x = Math.PI / 2;
+      snout.position.set(0, -0.02, 0.16);
+      addInkOutline(snout, 1.08);
+      head.add(snout);
+
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), inkMat);
+      nose.position.set(0, -0.015, 0.24);
+      head.add(nose);
+
+      for (const side of [-1, 1]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 6), inkMat);
+        eye.position.set(side * 0.08, 0.035, 0.125);
+        head.add(eye);
+      }
+
+      if (!isOtter) {
+        const earGeo = new THREE.ConeGeometry(0.065, 0.16, 6);
+        earL = new THREE.Mesh(earGeo, coatMat);
+        earL.position.set(-0.1, 0.16, -0.02);
+        earL.rotation.z = 0.22;
+        addInkOutline(earL, 1.09);
+        head.add(earL);
+
+        earR = new THREE.Mesh(earGeo, coatMat);
+        earR.position.set(0.1, 0.16, -0.02);
+        earR.rotation.z = -0.22;
+        addInkOutline(earR, 1.09);
+        head.add(earR);
+      } else {
+        for (const side of [-1, 1]) {
+          const ear = new THREE.Mesh(
+            new THREE.SphereGeometry(0.04, 6, 6),
+            coatMat
+          );
+          ear.position.set(side * 0.12, 0.09, -0.02);
+          addInkOutline(ear, 1.09);
+          head.add(ear);
+        }
+      }
+
+      // Fluffy / sleek tail
+      tail = new THREE.Group();
+      tail.position.set(0, 0.12, -0.18);
+      body.add(tail);
+
+      const tailMesh = new THREE.Mesh(
+        new THREE.CapsuleGeometry(isOtter ? 0.065 : 0.09, isOtter ? 0.26 : 0.22, 4, 8),
+        coatMat
+      );
+      tailMesh.rotation.x = isOtter ? -1.15 : -0.82;
+      tailMesh.position.set(0, 0.08, -0.14);
+      tailMesh.castShadow = true;
+      addInkOutline(tailMesh, 1.07);
+      tail.add(tailMesh);
+
+      if (!isOtter) {
+        const tip = new THREE.Mesh(
+          new THREE.SphereGeometry(0.085, 8, 8),
+          creamMat
+        );
+        tip.position.set(0, 0.18, -0.26);
+        addInkOutline(tip, 1.08);
+        tail.add(tip);
+      }
     }
 
     critters.push({
@@ -217,16 +289,26 @@ export function buildForestWildlife(scene: THREE.Scene): WildlifeContext {
       retreatDirZ: retreatZ,
       scurryTimer: 0,
       phase,
-      isOtter,
+      kind,
+      hopProgress: -1,
+      nextHopAt: 1.8 + phase * 1.1,
     });
   };
 
   // Fox 1: Peeking near north-west boulder toward waterwheel
-  createFoxOrOtter(-4.7, 0.02, -7.1, 0.65, -0.85, -0.55, 0.2, false);
+  createCritter(-4.7, 0.02, -7.1, 0.65, -0.85, -0.55, 0.2, 'fox');
   // Fox 2: Resting near south-east stone watching cabin & path
-  createFoxOrOtter(4.65, 0.02, 7.6, -2.35, 0.75, 0.65, 2.4, false);
-  // River Otter: Perched on west bank edge boulder watching stream & wheel
-  createFoxOrOtter(-3.15, 0.1, -4.35, 1.25, -0.95, -0.25, 1.3, true);
+  createCritter(4.65, 0.02, 7.6, -2.35, 0.75, 0.65, 2.4, 'fox');
+  // Fox 3: Curious perimeter fox near NE moss shrine edge
+  createCritter(10.8, 0.02, -7.4, -2.15, 0.85, -0.45, 3.1, 'fox');
+  // River Otter 1: Perched on west bank edge watching stream & wheel
+  createCritter(-3.15, 0.1, -4.35, 1.25, -0.95, -0.25, 1.3, 'otter');
+  // River Otter 2: Watching downstream bend near lower side brook
+  createCritter(-5.85, 0.04, 15.0, 1.55, -0.8, 0.55, 2.7, 'otter');
+  // Rabbit 1: Nibbling near SW trail meadow
+  createCritter(-12.2, 0.02, 9.6, 0.75, -0.7, 0.7, 0.8, 'rabbit');
+  // Rabbit 2: Nibbling near SE downstream wildflower meadow
+  createCritter(6.4, 0.02, 13.8, -1.9, 0.75, 0.6, 1.9, 'rabbit');
 
   // 2. Perched Songbirds & Cabin Ridge Owl
   const birds: PerchedBird[] = [];
@@ -339,8 +421,16 @@ export function buildForestWildlife(scene: THREE.Scene): WildlifeContext {
   createBird(-3.5, 0.8, -1.3, 1.35, birdGoldMat, false, 2.3);
   // Coral songbird on arched footbridge post
   createBird(-7.7, 1.05, 5.25, 0.45, birdCoralMat, false, 3.6);
+  // Gold finch on NW springhead rock
+  createBird(-12.7, 0.92, -8.6, 0.72, birdGoldMat, false, 1.8);
+  // Blue songbird on NE boulder near moss shrine
+  createBird(11.8, 0.85, -12.6, -2.4, birdBlueMat, false, 2.9);
+  // Coral songbird on downstream bend rock
+  createBird(4.4, 0.48, 20.8, -1.65, birdCoralMat, false, 4.1);
+  // Gold finch on foreground-right boulder
+  createBird(9.2, 0.88, 5.5, -2.1, birdGoldMat, false, 0.7);
 
-  // 3. Pond Frogs & Stream Turtles on Bank Rocks / Springhead
+  // 3. Pond Frogs & Stream Turtles on Bank Rocks / Springhead / Downstream Bend
   const pondDwellers: PondDweller[] = [];
 
   const createFrogOrTurtle = (
@@ -448,12 +538,17 @@ export function buildForestWildlife(scene: THREE.Scene): WildlifeContext {
     });
   };
 
-  // Frogs near river bank stones & side-brook springhead
+  // Frogs near river bank stones, side brook & downstream bend
   createFrogOrTurtle(-3.15, 0.1, 5.2, 1.4, 0.3, false);
   createFrogOrTurtle(-11.4, 0.36, -7.8, 0.9, 1.8, false);
-  // Turtles sunbathing on stream-edge rocks
+  createFrogOrTurtle(-7.2, 0.06, 14.8, 1.2, 2.5, false);
+  createFrogOrTurtle(3.15, 0.08, 13.2, -1.35, 1.1, false);
+  createFrogOrTurtle(-3.2, 0.08, -13.5, 1.55, 2.9, false);
+  // Turtles sunbathing on stream-edge & downstream spillway rocks
   createFrogOrTurtle(3.12, 0.1, -5.8, -1.2, 0.7, true);
   createFrogOrTurtle(-7.15, 0.1, 11.4, 1.1, 2.2, true);
+  createFrogOrTurtle(3.15, 0.08, 16.5, -1.1, 1.6, true);
+  createFrogOrTurtle(-3.5, 0.14, 21.6, 0.85, 3.1, true);
 
   const notifyFlingImpact = (x: number, z: number) => {
     for (let i = 0; i < critters.length; i++) {
@@ -473,7 +568,7 @@ export function buildForestWildlife(scene: THREE.Scene): WildlifeContext {
   ) => {
     const surgeFactor = activeEvent === 'monsoon' ? 1.5 : 1.0;
 
-    // Update Curious Foxes & River Otter
+    // Update Curious Foxes, River Otters & Forest Rabbits
     for (let i = 0; i < critters.length; i++) {
       const c = critters[i];
       if (c.scurryTimer > 0) {
@@ -486,6 +581,40 @@ export function buildForestWildlife(scene: THREE.Scene): WildlifeContext {
         );
         c.body.scale.set(1.06, 0.82, 1.08);
         c.head.rotation.x = 0.22;
+      } else if (c.kind === 'rabbit') {
+        const t = elapsed + c.phase * 1.9;
+        if (elapsed >= c.nextHopAt && c.hopProgress < 0) {
+          c.hopProgress = 0;
+          c.nextHopAt = elapsed + 2.8 + (i % 3) * 1.2;
+        }
+        let hopY = 0;
+        let hopZ = 0;
+        if (c.hopProgress >= 0) {
+          c.hopProgress += dt * 3.1;
+          if (c.hopProgress >= 1) {
+            c.hopProgress = -1;
+            c.body.scale.set(1, 1, 1);
+          } else {
+            const p = c.hopProgress;
+            hopY = Math.sin(p * Math.PI) * 0.22;
+            hopZ = Math.sin(p * Math.PI) * 0.16;
+            c.body.scale.set(0.92, 1.12, 0.94);
+          }
+        } else {
+          c.body.scale.set(1, 1, 1);
+        }
+        c.root.position.set(
+          c.baseX + Math.sin(c.baseYaw) * hopZ,
+          c.baseY + hopY,
+          c.baseZ + Math.cos(c.baseYaw) * hopZ
+        );
+        c.head.rotation.y = Math.sin(t * 0.85) * 0.34;
+        c.head.rotation.x = Math.sin(t * 6.2) * 0.07;
+        c.tail.rotation.x = Math.sin(t * 4.5) * 0.18;
+        if (c.earL && c.earR) {
+          c.earL.rotation.z = 0.18 + Math.max(0, Math.sin(t * 5.8)) * 0.14;
+          c.earR.rotation.z = -0.18 - Math.max(0, Math.cos(t * 5.3)) * 0.14;
+        }
       } else {
         c.root.position.set(c.baseX, c.baseY, c.baseZ);
         c.body.scale.set(1, 1, 1);

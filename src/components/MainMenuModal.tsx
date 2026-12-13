@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import {
   Check,
+  Cog,
   Droplets,
   Eye,
   EyeOff,
   Flower2,
   Gauge,
+  GitBranch,
   Home,
+  Landmark,
   Play,
   RotateCcw,
   Save,
@@ -20,6 +23,9 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import {
+  BLADE_TIERS,
+  BLOOM_SKILLS,
+  BloomSkillKey,
   DENSITY_CAPS,
   DensityPreset,
   GAME_SPEEDS,
@@ -27,6 +33,8 @@ import {
   GameSpeed,
   MILESTONES,
   MilestoneSpec,
+  RESTORATIONS,
+  RestorationKey,
 } from '../game/types';
 
 interface MainMenuModalProps {
@@ -93,6 +101,14 @@ export function MainMenuModal({
 }: MainMenuModalProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState(false);
+
+  const unlockedSkillCount = (
+    Object.keys(BLOOM_SKILLS) as BloomSkillKey[]
+  ).filter((k) => metrics.bloomSkills[k]).length;
+  const totalRestorationStages = (
+    Object.keys(RESTORATIONS) as RestorationKey[]
+  ).reduce((sum, k) => sum + metrics.restorations[k], 0);
+  const currentBladeSpec = BLADE_TIERS[metrics.bladeTier];
 
   const handleManualSave = () => {
     onSaveNow();
@@ -393,6 +409,52 @@ export function MainMenuModal({
                 </div>
                 <div className="font-mono-tabular mt-0.5 text-sm font-extrabold text-[#141A17]">
                   ×{metrics.dewdropMultiplier.toFixed(1)}
+                </div>
+              </div>
+
+              <div
+                className="rounded-xl border-2 border-[#141A17] bg-[#F2E8CF] px-2.5 py-2"
+                title={`Current turbine: ${currentBladeSpec.name}`}
+              >
+                <div className="flex items-center gap-1 text-[10px] font-bold text-[#386641]">
+                  <Cog className="h-3 w-3" strokeWidth={2.4} />
+                  <span>Wheel Tier</span>
+                </div>
+                <div className="font-mono-tabular mt-0.5 text-sm font-extrabold text-[#141A17]">
+                  {metrics.bladeTier}/6
+                </div>
+              </div>
+
+              <div
+                className="rounded-xl border-2 border-[#141A17] bg-[#F2E8CF] px-2.5 py-2"
+                title="Lifetime Amber Sap refined from 3+ bounces & Acorns"
+              >
+                <div className="flex items-center gap-1 text-[10px] font-bold text-[#D97706]">
+                  <Sparkles className="h-3 w-3" strokeWidth={2.4} />
+                  <span>Amber Sap</span>
+                </div>
+                <div className="font-mono-tabular mt-0.5 text-sm font-extrabold text-[#141A17]">
+                  {metrics.totalAmberSapEarned.toLocaleString()}
+                </div>
+              </div>
+
+              <div className="rounded-xl border-2 border-[#141A17] bg-[#F2E8CF] px-2.5 py-2">
+                <div className="flex items-center gap-1 text-[10px] font-bold text-[#7C4D2B]">
+                  <GitBranch className="h-3 w-3" strokeWidth={2.4} />
+                  <span>Bloom Skills</span>
+                </div>
+                <div className="font-mono-tabular mt-0.5 text-sm font-extrabold text-[#141A17]">
+                  {unlockedSkillCount}/8
+                </div>
+              </div>
+
+              <div className="rounded-xl border-2 border-[#141A17] bg-[#F2E8CF] px-2.5 py-2">
+                <div className="flex items-center gap-1 text-[10px] font-bold text-[#985122]">
+                  <Landmark className="h-3 w-3" strokeWidth={2.4} />
+                  <span>Restorations</span>
+                </div>
+                <div className="font-mono-tabular mt-0.5 text-sm font-extrabold text-[#141A17]">
+                  {totalRestorationStages}/12
                 </div>
               </div>
             </div>

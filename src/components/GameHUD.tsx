@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   ArrowUpCircle,
+  Award,
   Check,
   ChevronDown,
   ChevronUp,
@@ -13,26 +15,34 @@ import {
   Flame,
   Flower2,
   GitBranch,
+  Hammer,
   Home,
+  Landmark,
   Lock,
   Magnet,
   Menu,
   Moon,
+  Music,
+  RefreshCw,
   RotateCcw,
+  RotateCw,
   Sparkles,
   Sun,
+  Trees,
   Trophy,
   Users,
   Volume2,
   VolumeX,
   Waves,
   Wind,
+  X,
   Zap,
   ZoomIn,
 } from 'lucide-react';
 import {
   AUTO_STREAM_UNLOCK_COST,
   BLADE_TIERS,
+  BLOOM_DEW_BONUS_PER_BLOOM,
   BLOOM_SKILLS,
   BladeTier,
   BloomSkillKey,
@@ -43,6 +53,9 @@ import {
   MILESTONES,
   MilestoneSpec,
   OfflineEarnings,
+  RESTORATIONS,
+  RESTORATION_STAGE_NAMES,
+  RestorationKey,
   SANCTUARY_UPGRADES,
   SanctuaryUpgradeKey,
   SPRITE_VARIANTS,
@@ -63,6 +76,7 @@ interface GameHUDProps {
   onUpgradeBlades: () => void;
   onUpgradeSanctuary: (key: SanctuaryUpgradeKey) => void;
   onUnlockBloomSkill: (key: BloomSkillKey) => void;
+  onRestoreLandmark: (key: RestorationKey) => void;
   onBloomSanctuary: () => void;
   offlineEarnings: OfflineEarnings | null;
   onCollectOffline: () => void;
@@ -74,7 +88,27 @@ interface GameHUDProps {
   onChangeGameSpeed: (speed: GameSpeed) => void;
 }
 
-type DockTab = 'blades' | 'sanctuary' | 'bloomTree' | 'bloom';
+type DockTab = 'blades' | 'sanctuary' | 'landmarks' | 'bloomTree' | 'bloom';
+
+const RESTORATION_ORDER: RestorationKey[] = [
+  'stoneBridge',
+  'mossShrine',
+  'redwoodLookout',
+  'beaverDam',
+];
+
+function getRestorationIcon(key: RestorationKey) {
+  switch (key) {
+    case 'stoneBridge':
+      return Landmark;
+    case 'mossShrine':
+      return Sparkles;
+    case 'redwoodLookout':
+      return Trees;
+    case 'beaverDam':
+      return Waves;
+  }
+}
 
 const SANCTUARY_ORDER: SanctuaryUpgradeKey[] = [
   'arrival',
@@ -88,6 +122,10 @@ const BLOOM_SKILL_ORDER: BloomSkillKey[] = [
   'lilyNetwork',
   'acornMagnet',
   'overdriveFlywheel',
+  'resonantChimes',
+  'otterHerders',
+  'everflowLatch',
+  'sanctuaryRelic',
 ];
 
 function getSanctuaryIcon(key: SanctuaryUpgradeKey) {
@@ -113,6 +151,14 @@ function getBloomSkillIcon(key: BloomSkillKey) {
       return Magnet;
     case 'overdriveFlywheel':
       return Zap;
+    case 'resonantChimes':
+      return Music;
+    case 'otterHerders':
+      return RefreshCw;
+    case 'everflowLatch':
+      return Waves;
+    case 'sanctuaryRelic':
+      return Award;
   }
 }
 
@@ -238,6 +284,7 @@ export function GameHUD({
   onUpgradeBlades,
   onUpgradeSanctuary,
   onUnlockBloomSkill,
+  onRestoreLandmark,
   onBloomSanctuary,
   offlineEarnings,
   onCollectOffline,
@@ -252,20 +299,58 @@ export function GameHUD({
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [milestonesOpen, setMilestonesOpen] = useState(false);
+  const [portraitTipDismissed, setPortraitTipDismissed] = useState(false);
+  const [isMobilePortrait, setIsMobilePortrait] = useState(() => {
+    if (typeof window === 'undefined' || Capacitor.isNativePlatform()) {
+      return false;
+    }
+    const isTouch =
+      window.matchMedia('(pointer: coarse)').matches ||
+      navigator.maxTouchPoints > 0;
+    return isTouch && window.innerHeight > window.innerWidth;
+  });
+
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) return;
+    const checkPortrait = () => {
+      const isTouch =
+        window.matchMedia('(pointer: coarse)').matches ||
+        navigator.maxTouchPoints > 0;
+      const portrait = isTouch && window.innerHeight > window.innerWidth;
+      setIsMobilePortrait(portrait);
+      if (!portrait) {
+        setPortraitTipDismissed(false);
+      }
+    };
+    window.addEventListener('resize', checkPortrait);
+    window.addEventListener('orientationchange', checkPortrait);
+    window.visualViewport?.addEventListener('resize', checkPortrait);
+    return () => {
+      window.removeEventListener('resize', checkPortrait);
+      window.removeEventListener('orientationchange', checkPortrait);
+      window.visualViewport?.removeEventListener('resize', checkPortrait);
+    };
+  }, []);
 
   const currentSpec = BLADE_TIERS[metrics.bladeTier];
   const nextTier =
-    metrics.bladeTier < 3 ? ((metrics.bladeTier + 1) as BladeTier) : null;
+    metrics.bladeTier < 6 ? ((metrics.bladeTier + 1) as BladeTier) : null;
   const nextSpec = nextTier ? BLADE_TIERS[nextTier] : null;
   const canAffordAutoStream =
     !metrics.autoStreamUnlocked && metrics.dewdrops >= AUTO_STREAM_UNLOCK_COST;
-  const canAffordBlade = nextSpec ? metrics.dewdrops >= nextSpec.cost : false;
+  const canAffordBlade = nextSpec
+    ? metrics.dewdrops >= nextSpec.cost &&
+      metrics.amberSap >= (nextSpec.amberSapCost ?? 0)
+    : false;
   const anyBladeOrLatchReady = canAffordAutoStream || canAffordBlade;
 
   const anySanctuaryAffordable = SANCTUARY_ORDER.some((key) => {
     const spec = SANCTUARY_UPGRADES[key];
     const lvl = metrics.sanctuaryLevels[key];
-    return lvl < spec.maxLevel && metrics.dewdrops >= spec.costs[lvl];
+    if (lvl >= spec.maxLevel) return false;
+    const dewCost = spec.costs[lvl];
+    const sapCost = spec.amberSapCosts?.[lvl] ?? 0;
+    return metrics.dewdrops >= dewCost && metrics.amberSap >= sapCost;
   });
 
   const anyBloomSkillAffordable = BLOOM_SKILL_ORDER.some(
@@ -276,6 +361,35 @@ export function GameHUD({
   const unlockedBloomSkillCount = BLOOM_SKILL_ORDER.filter(
     (key) => metrics.bloomSkills[key]
   ).length;
+
+  const anyRestorationAffordable = RESTORATION_ORDER.some((key) => {
+    const spec = RESTORATIONS[key];
+    const stage = metrics.restorations[key];
+    if (stage >= spec.maxStage) return false;
+    return (
+      metrics.dewdrops >= spec.dewdropCosts[stage] &&
+      metrics.amberSap >= spec.amberSapCosts[stage]
+    );
+  });
+  const totalRestorationStages = RESTORATION_ORDER.reduce(
+    (sum, key) => sum + metrics.restorations[key],
+    0
+  );
+
+  const anyAvailableUpgradeNeedsSap =
+    (nextSpec?.amberSapCost ?? 0) > 0 ||
+    SANCTUARY_ORDER.some((key) => {
+      const spec = SANCTUARY_UPGRADES[key];
+      const lvl = metrics.sanctuaryLevels[key];
+      return lvl < spec.maxLevel && (spec.amberSapCosts?.[lvl] ?? 0) > 0;
+    }) ||
+    activeTab === 'landmarks' ||
+    totalRestorationStages > 0;
+
+  const showAmberSapBadge =
+    metrics.totalAmberSapEarned > 0 ||
+    metrics.amberSap > 0 ||
+    anyAvailableUpgradeNeedsSap;
 
   const canBloom = metrics.bloomsToGain >= 1;
   const bloomProgress = Math.min(
@@ -355,6 +469,23 @@ export function GameHUD({
                 </span>
               )}
             </div>
+          ) : popup.variant === 'amber' ? (
+            <div className="flex flex-col items-center rounded-lg border border-[rgba(20,26,23,0.45)] bg-[#F59E0B]/92 px-2.5 py-0.5 text-[#141A17] shadow-sm backdrop-blur-[4px]">
+              <div className="flex items-center gap-1">
+                <Sparkles
+                  className="h-3 w-3 text-[#FFF3B0]"
+                  strokeWidth={2.5}
+                />
+                <span className="font-mono-tabular text-[11px] font-extrabold">
+                  {popup.text}
+                </span>
+              </div>
+              {popup.subtext && (
+                <span className="font-mono-tabular text-[10px] font-bold text-[#451A03]">
+                  {popup.subtext}
+                </span>
+              )}
+            </div>
           ) : (
             <div className="flex flex-col items-center rounded-lg border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.82)] px-2 py-0.5 text-[#141A17] shadow-sm backdrop-blur-[4px]">
               <div className="flex items-center gap-1">
@@ -408,6 +539,25 @@ export function GameHUD({
                 {metrics.dewdrops.toLocaleString()}
               </span>
             </div>
+
+            {showAmberSapBadge && (
+              <>
+                <div className="h-4 w-px bg-[rgba(20,26,23,0.2)]" aria-hidden="true" />
+
+                <div
+                  className="flex items-center gap-1.5"
+                  title="Amber Sap: Refined from 3+ Lotus Bounce chains or Chubby Acorn admissions at Hearth Lv 3+"
+                >
+                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#D97706]" strokeWidth={2.3} />
+                  <span className="text-[11px] font-semibold text-[#7C4D2B]">
+                    Amber Sap
+                  </span>
+                  <span className="font-mono-tabular text-xs font-bold text-[#141A17] sm:text-sm">
+                    {metrics.amberSap.toLocaleString()}
+                  </span>
+                </div>
+              </>
+            )}
 
             <div className="h-4 w-px bg-[rgba(20,26,23,0.2)]" aria-hidden="true" />
 
@@ -560,25 +710,27 @@ export function GameHUD({
           )}
 
           {milestonesOpen && (
-            <div className="touch-pan-y max-h-[48vh] w-[min(88vw,325px)] overflow-y-auto rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.86)] p-2.5 shadow-md backdrop-blur-[6px]">
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="font-display text-xs font-bold text-[#141A17]">
-                  Sanctuary Milestones
-                </span>
-                <span className="font-mono-tabular text-[11px] font-bold text-[#386641]">
-                  +{Math.round(metrics.milestoneBonusPct * 100)}% permanent yield
-                </span>
+            <div className="touch-pan-y max-h-[38vh] w-[min(92vw,38rem)] overflow-y-auto rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.86)] p-2.5 shadow-md backdrop-blur-[6px]">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="font-display text-xs font-bold text-[#141A17]">
+                    Sanctuary Milestones
+                  </span>
+                  <span className="font-mono-tabular text-[11px] font-bold text-[#386641]">
+                    +{Math.round(metrics.milestoneBonusPct * 100)}% yield
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-[10px] font-semibold text-[#7C4D2B]">
+                  <span className="font-mono-tabular">
+                    {metrics.totalAdmissions.toLocaleString()} lifetime sprites
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-tabular">
+                    Best bounce ×{metrics.bestBounceCombo}
+                  </span>
+                </div>
               </div>
-              <div className="mb-2 flex flex-wrap items-center gap-x-2 text-[10px] font-semibold text-[#7C4D2B]">
-                <span className="font-mono-tabular">
-                  {metrics.totalAdmissions.toLocaleString()} lifetime sprites
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono-tabular">
-                  Best bounce ×{metrics.bestBounceCombo}
-                </span>
-              </div>
-              <div className="space-y-1">
+              <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                 {MILESTONES.map((m) => {
                   const unlocked = metrics.unlockedMilestones.includes(m.id);
                   const current = Math.min(
@@ -911,6 +1063,28 @@ export function GameHUD({
         </div>
       </div>
 
+      {/* Mobile Portrait Rotation Prompt Banner */}
+      {isMobilePortrait && !portraitTipDismissed && (
+        <div className="pointer-events-none fixed top-20 left-1/2 z-20 w-[min(88vw,310px)] -translate-x-1/2 sm:hidden">
+          <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-full border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.82)] px-3 py-1.5 text-[11px] font-semibold text-[#141A17] shadow-sm backdrop-blur-[6px]">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <RotateCw className="h-3.5 w-3.5 shrink-0 text-[#386641]" strokeWidth={2.3} />
+              <span className="truncate">
+                Rotate device to landscape for best view
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPortraitTipDismissed(true)}
+              aria-label="Dismiss rotation prompt"
+              className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#141A17]/70 hover:bg-[rgba(20,26,23,0.1)] hover:text-[#141A17]"
+            >
+              <X className="h-3 w-3" strokeWidth={2.4} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Offline Cabin Earnings Welcome-Back Card */}
       {offlineEarnings && (
         <div className="pointer-events-none fixed top-20 left-1/2 z-30 w-[min(90vw,340px)] -translate-x-1/2 sm:top-16">
@@ -950,8 +1124,8 @@ export function GameHUD({
         </div>
       )}
 
-      {/* Bottom Slimmer Upgrade & Bloom Dock */}
-      <div className="pointer-events-none fixed bottom-2 left-1/2 flex w-[min(92vw,36rem)] -translate-x-1/2 flex-col items-center gap-1.5 sm:bottom-3">
+      {/* Bottom Wide Compact Upgrade & Bloom Dock */}
+      <div className="pointer-events-none fixed bottom-2 left-1/2 flex w-[min(94vw,56rem)] -translate-x-1/2 flex-col items-center gap-1.5 sm:bottom-3">
         {showHint && (
           <div className="rounded-full border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.62)] px-3 py-0.5 text-center shadow-sm backdrop-blur-[6px]">
             <p className="text-[11px] font-medium text-[#141A17]">
@@ -962,7 +1136,7 @@ export function GameHUD({
           </div>
         )}
 
-        <div className="pointer-events-auto w-full rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] p-1.5 shadow-sm backdrop-blur-[6px] sm:p-2">
+        <div className="pointer-events-auto w-full rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] p-1.5 shadow-sm backdrop-blur-[6px] sm:px-2.5 sm:py-1.5">
           {/* Tab Strip & Collapse Toggle */}
           <div className="flex items-center justify-between gap-1.5">
             <div className="no-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto">
@@ -1011,6 +1185,31 @@ export function GameHUD({
               <button
                 type="button"
                 onClick={() => {
+                  setActiveTab('landmarks');
+                  setDockCollapsed(false);
+                }}
+                className={`flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  activeTab === 'landmarks' && !dockCollapsed
+                    ? 'bg-[#985122]/92 text-[#F4EEDC]'
+                    : 'bg-[rgba(244,238,220,0.55)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
+                }`}
+              >
+                <Landmark className="h-3 w-3" strokeWidth={2.3} />
+                <span>Restorations</span>
+                {anyRestorationAffordable ? (
+                  <span className="font-mono-tabular rounded bg-[#FFD166] px-1 text-[10px] font-bold text-[#141A17]">
+                    Ready
+                  </span>
+                ) : (
+                  <span className="font-mono-tabular text-[10px] opacity-80">
+                    {totalRestorationStages}/12
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
                   setActiveTab('bloomTree');
                   setDockCollapsed(false);
                 }}
@@ -1028,7 +1227,7 @@ export function GameHUD({
                   </span>
                 ) : (
                   <span className="font-mono-tabular text-[10px] opacity-80">
-                    {unlockedBloomSkillCount}/4
+                    {unlockedBloomSkillCount}/8
                   </span>
                 )}
               </button>
@@ -1072,9 +1271,15 @@ export function GameHUD({
 
           {/* Active Tab Content */}
           {!dockCollapsed && activeTab === 'blades' && (
-            <div className="mt-1.5 space-y-1.5 border-t border-[rgba(20,26,23,0.16)] pt-1.5">
+            <div
+              className={`mt-1.5 grid gap-1.5 border-t border-[rgba(20,26,23,0.16)] pt-1.5 ${
+                !metrics.autoStreamUnlocked
+                  ? 'grid-cols-1 md:grid-cols-2'
+                  : 'grid-cols-1'
+              }`}
+            >
               {!metrics.autoStreamUnlocked && (
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.3)] bg-[rgba(244,238,220,0.55)] px-2.5 py-1.5">
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.3)] bg-[rgba(244,238,220,0.55)] px-2.5 py-1">
                   <div className="flex min-w-0 items-center gap-2">
                     <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[rgba(20,26,23,0.35)] bg-[#4EA8DE] text-[#F4EEDC]">
                       <Waves className="h-3.5 w-3.5" strokeWidth={2.2} />
@@ -1104,10 +1309,10 @@ export function GameHUD({
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.28)] bg-[rgba(244,238,220,0.52)] px-2.5 py-1.5">
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.28)] bg-[rgba(244,238,220,0.52)] px-2.5 py-1">
                 <div className="min-w-0 leading-tight">
                   <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#386641]">
-                    <span>Tier {currentSpec.tier}/3</span>
+                    <span>Tier {currentSpec.tier}/6</span>
                     <span aria-hidden="true">·</span>
                     <span className="truncate">{currentSpec.shortDesc}</span>
                   </div>
@@ -1134,6 +1339,21 @@ export function GameHUD({
                       <Droplets className="h-3 w-3" strokeWidth={2.4} />
                       {nextSpec.cost.toLocaleString()}
                     </span>
+                    {(nextSpec.amberSapCost ?? 0) > 0 && (
+                      <span
+                        className={`font-mono-tabular flex items-center gap-0.5 ${
+                          canAffordBlade ? 'text-[#FEF3C7]' : 'text-[#7C4D2B]/70'
+                        }`}
+                      >
+                        <Sparkles
+                          className={`h-3 w-3 ${
+                            canAffordBlade ? 'text-[#FFD166]' : 'text-[#D97706]/70'
+                          }`}
+                          strokeWidth={2.4}
+                        />
+                        {(nextSpec.amberSapCost ?? 0).toLocaleString()}
+                      </span>
+                    )}
                   </button>
                 ) : (
                   <div className="flex h-7 shrink-0 items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] bg-[#FFD166]/85 px-2.5 text-[11px] font-bold text-[#141A17] whitespace-nowrap">
@@ -1160,19 +1380,23 @@ export function GameHUD({
                   Cap {metrics.activeSpriteCap.toLocaleString()} / 1,500
                 </span>
               </div>
-              <div className="touch-pan-y grid max-h-[26vh] grid-cols-1 gap-1.5 overflow-y-auto sm:max-h-none sm:grid-cols-2 sm:overflow-visible">
+              <div className="touch-pan-y grid max-h-[22vh] grid-cols-1 gap-1.5 overflow-y-auto sm:max-h-none sm:grid-cols-2 sm:overflow-visible">
                 {SANCTUARY_ORDER.map((key) => {
                   const spec = SANCTUARY_UPGRADES[key];
                   const level = metrics.sanctuaryLevels[key];
                   const isMaxed = level >= spec.maxLevel;
                   const cost = isMaxed ? 0 : spec.costs[level];
-                  const canAfford = !isMaxed && metrics.dewdrops >= cost;
+                  const sapCost = isMaxed ? 0 : (spec.amberSapCosts?.[level] ?? 0);
+                  const canAfford =
+                    !isMaxed &&
+                    metrics.dewdrops >= cost &&
+                    metrics.amberSap >= sapCost;
                   const Icon = getSanctuaryIcon(key);
 
                   return (
                     <div
                       key={key}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.3)] bg-[rgba(244,238,220,0.52)] px-2 py-1.5 transition-colors hover:bg-[rgba(244,238,220,0.78)]"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.3)] bg-[rgba(244,238,220,0.52)] px-2.5 py-1 transition-colors hover:bg-[rgba(244,238,220,0.78)]"
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[rgba(20,26,23,0.35)] bg-[#6A994E] text-[#F4EEDC]">
@@ -1202,14 +1426,135 @@ export function GameHUD({
                           type="button"
                           onClick={() => onUpgradeSanctuary(key)}
                           disabled={!canAfford}
-                          className={`font-mono-tabular flex h-7 shrink-0 items-center gap-1 rounded-md border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                          className={`font-mono-tabular flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-bold whitespace-nowrap transition-colors ${
                             canAfford
                               ? 'cursor-pointer bg-[#4EA8DE]/90 text-[#F4EEDC] hover:bg-[#4EA8DE]'
                               : 'cursor-not-allowed bg-[rgba(244,238,220,0.45)] text-[#141A17]/45'
                           }`}
                         >
-                          <Droplets className="h-3 w-3" strokeWidth={2.4} />
-                          <span>{cost.toLocaleString()}</span>
+                          <span className="flex items-center gap-0.5">
+                            <Droplets className="h-3 w-3" strokeWidth={2.4} />
+                            <span>{cost.toLocaleString()}</span>
+                          </span>
+                          {sapCost > 0 && (
+                            <span
+                              className={`flex items-center gap-0.5 ${
+                                canAfford ? 'text-[#FEF3C7]' : 'text-[#7C4D2B]/70'
+                              }`}
+                            >
+                              <Sparkles
+                                className={`h-3 w-3 ${
+                                  canAfford ? 'text-[#FFD166]' : 'text-[#D97706]/70'
+                                }`}
+                                strokeWidth={2.4}
+                              />
+                              <span>{sapCost.toLocaleString()}</span>
+                            </span>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {!dockCollapsed && activeTab === 'landmarks' && (
+            <div className="mt-1.5 space-y-1.5 border-t border-[rgba(20,26,23,0.16)] pt-1.5">
+              <div className="flex items-center justify-between gap-2 px-0.5 text-[10px] font-semibold text-[#386641]">
+                <span className="flex items-center gap-1 text-[#141A17]">
+                  <Hammer className="h-3 w-3 text-[#985122]" strokeWidth={2.3} />
+                  <span className="font-display font-bold">
+                    Clearing Restorations
+                  </span>
+                </span>
+                <span className="font-mono-tabular text-[#7C4D2B]">
+                  {totalRestorationStages}/12 Restored · Kept on Bloom
+                </span>
+              </div>
+
+              <div className="touch-pan-y grid max-h-[22vh] grid-cols-1 gap-1.5 overflow-y-auto sm:max-h-none sm:grid-cols-2 sm:overflow-visible">
+                {RESTORATION_ORDER.map((key) => {
+                  const spec = RESTORATIONS[key];
+                  const stage = metrics.restorations[key];
+                  const isMaxed = stage >= spec.maxStage;
+                  const dewCost = isMaxed ? 0 : spec.dewdropCosts[stage];
+                  const sapCost = isMaxed ? 0 : spec.amberSapCosts[stage];
+                  const canAfford =
+                    !isMaxed &&
+                    metrics.dewdrops >= dewCost &&
+                    metrics.amberSap >= sapCost;
+                  const Icon = getRestorationIcon(key);
+
+                  return (
+                    <div
+                      key={key}
+                      title={`${spec.detail} Current: ${RESTORATION_STAGE_NAMES[stage]}`}
+                      className={`flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.3)] px-2.5 py-1 transition-colors ${
+                        isMaxed
+                          ? 'bg-[#FFD166]/65'
+                          : 'bg-[rgba(244,238,220,0.52)] hover:bg-[rgba(244,238,220,0.78)]'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <div
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[rgba(20,26,23,0.35)] ${
+                            isMaxed
+                              ? 'bg-[#6A994E] text-[#F4EEDC]'
+                              : 'bg-[#985122] text-[#F4EEDC]'
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5" strokeWidth={2.2} />
+                        </div>
+                        <div className="min-w-0 leading-tight">
+                          <div className="flex items-center gap-1">
+                            <span className="font-display truncate text-[11px] font-bold text-[#141A17]">
+                              {spec.name}
+                            </span>
+                            <span className="font-mono-tabular shrink-0 text-[10px] font-bold text-[#7C4D2B]">
+                              {stage}/{spec.maxStage}
+                            </span>
+                          </div>
+                          <div className="truncate text-[10px] font-medium text-[#386641]">
+                            {RESTORATION_STAGE_NAMES[stage]} · {spec.effectLabel}
+                          </div>
+                        </div>
+                      </div>
+
+                      {isMaxed ? (
+                        <span className="flex shrink-0 items-center gap-1 rounded-md border border-[rgba(20,26,23,0.35)] bg-[#6A994E]/90 px-2 py-0.5 text-[10px] font-bold text-[#F4EEDC]">
+                          <Check className="h-3 w-3" strokeWidth={2.6} />
+                          <span>Restored</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onRestoreLandmark(key)}
+                          disabled={!canAfford}
+                          className={`font-mono-tabular flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                            canAfford
+                              ? 'cursor-pointer bg-[#985122]/92 text-[#F4EEDC] hover:bg-[#985122]'
+                              : 'cursor-not-allowed bg-[rgba(244,238,220,0.45)] text-[#141A17]/45'
+                          }`}
+                        >
+                          <span className="flex items-center gap-0.5">
+                            <Droplets className="h-3 w-3" strokeWidth={2.4} />
+                            <span>{dewCost.toLocaleString()}</span>
+                          </span>
+                          <span
+                            className={`flex items-center gap-0.5 ${
+                              canAfford ? 'text-[#FEF3C7]' : 'text-[#7C4D2B]/70'
+                            }`}
+                          >
+                            <Sparkles
+                              className={`h-3 w-3 ${
+                                canAfford ? 'text-[#FFD166]' : 'text-[#D97706]/70'
+                              }`}
+                              strokeWidth={2.4}
+                            />
+                            <span>{sapCost.toLocaleString()}</span>
+                          </span>
                         </button>
                       )}
                     </div>
@@ -1239,7 +1584,7 @@ export function GameHUD({
                 </div>
               </div>
 
-              <div className="touch-pan-y grid max-h-[26vh] grid-cols-1 gap-1.5 overflow-y-auto sm:max-h-none sm:grid-cols-2 sm:overflow-visible">
+              <div className="touch-pan-y grid max-h-[22vh] grid-cols-1 gap-1.5 overflow-y-auto sm:max-h-[24vh] sm:grid-cols-2">
                 {BLOOM_SKILL_ORDER.map((key) => {
                   const spec = BLOOM_SKILLS[key];
                   const unlocked = metrics.bloomSkills[key];
@@ -1250,7 +1595,7 @@ export function GameHUD({
                   return (
                     <div
                       key={key}
-                      className={`flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.3)] px-2 py-1.5 transition-colors ${
+                      className={`flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.3)] px-2.5 py-1 transition-colors ${
                         unlocked
                           ? 'bg-[#FFD166]/65'
                           : 'bg-[rgba(244,238,220,0.52)] hover:bg-[rgba(244,238,220,0.78)]'
@@ -1307,28 +1652,67 @@ export function GameHUD({
           )}
 
           {!dockCollapsed && activeTab === 'bloom' && (
-            <div className="mt-1.5 flex flex-col gap-2 border-t border-[rgba(20,26,23,0.16)] pt-1.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="mt-1.5 flex flex-col gap-2 border-t border-[rgba(20,26,23,0.16)] pt-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold text-[#386641]">
-                  <span className="font-display text-xs font-bold text-[#141A17]">
-                    Blooms: {metrics.sanctuaryBlooms}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-tabular text-[#7C4D2B]">
-                    ×{(1 + metrics.sanctuaryBlooms * 0.5).toFixed(1)} yield
-                  </span>
-                  {metrics.availableBlooms > 0 && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('bloomTree')}
-                        className="cursor-pointer font-bold text-[#B94672] underline underline-offset-2 hover:text-[#98355C]"
-                      >
-                        Spend {metrics.availableBlooms}
-                      </button>
-                    </>
-                  )}
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] font-semibold text-[#386641]">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="font-display text-xs font-bold text-[#141A17]">
+                      Blooms: {metrics.sanctuaryBlooms}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-tabular text-[#7C4D2B]">
+                      ×
+                      {(
+                        1 +
+                        metrics.sanctuaryBlooms * BLOOM_DEW_BONUS_PER_BLOOM
+                      ).toFixed(1)}{' '}
+                      yield
+                    </span>
+                    {metrics.availableBlooms > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('bloomTree')}
+                          className="cursor-pointer font-bold text-[#B94672] underline underline-offset-2 hover:text-[#98355C]"
+                        >
+                          Spend {metrics.availableBlooms}
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-x-1.5 text-[10px] font-semibold text-[#386641]">
+                    <span
+                      className={
+                        metrics.sanctuaryBlooms >= 1
+                          ? 'font-bold text-[#141A17]'
+                          : 'opacity-70'
+                      }
+                    >
+                      1·Rings
+                    </span>
+                    <span aria-hidden="true">/</span>
+                    <span
+                      className={
+                        metrics.sanctuaryBlooms >= 2
+                          ? 'font-bold text-[#141A17]'
+                          : 'opacity-70'
+                      }
+                    >
+                      2·Totems
+                    </span>
+                    <span aria-hidden="true">/</span>
+                    <span
+                      className={
+                        metrics.sanctuaryBlooms >= 3
+                          ? 'font-bold text-[#141A17]'
+                          : 'opacity-70'
+                      }
+                    >
+                      3·Orbs
+                    </span>
+                  </div>
                 </div>
 
                 <div className="space-y-0.5">
@@ -1345,38 +1729,6 @@ export function GameHUD({
                       style={{ width: `${Math.round(bloomProgress * 100)}%` }}
                     />
                   </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-x-1.5 text-[10px] font-semibold text-[#386641]">
-                  <span
-                    className={
-                      metrics.sanctuaryBlooms >= 1
-                        ? 'font-bold text-[#141A17]'
-                        : 'opacity-70'
-                    }
-                  >
-                    1·Rings
-                  </span>
-                  <span aria-hidden="true">/</span>
-                  <span
-                    className={
-                      metrics.sanctuaryBlooms >= 2
-                        ? 'font-bold text-[#141A17]'
-                        : 'opacity-70'
-                    }
-                  >
-                    2·Totems
-                  </span>
-                  <span aria-hidden="true">/</span>
-                  <span
-                    className={
-                      metrics.sanctuaryBlooms >= 3
-                        ? 'font-bold text-[#141A17]'
-                        : 'opacity-70'
-                    }
-                  >
-                    3·Orbs
-                  </span>
                 </div>
               </div>
 
@@ -1399,7 +1751,8 @@ export function GameHUD({
                   </span>
                 </span>
                 <span className="text-[10px] font-medium opacity-90">
-                  Reset for +50% Dewdrops
+                  Reset for +{Math.round(BLOOM_DEW_BONUS_PER_BLOOM * 100)}%
+                  Dewdrops
                 </span>
               </button>
             </div>

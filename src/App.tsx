@@ -6,18 +6,22 @@ import { TitleIntro } from './components/TitleIntro';
 import { soundEngine } from './game/audio';
 import {
   DEFAULT_BLOOM_SKILLS,
+  DEFAULT_RESTORATIONS,
   computeMilestoneBonusPct,
   computeOfflineEarnings,
   loadGameState,
 } from './game/persistence';
 import {
+  BLOOM_DEW_BONUS_PER_BLOOM,
   BloomSkillKey,
   DENSITY_CAPS,
   DensityPreset,
   FloatingPopup,
   GameMetrics,
   GameSpeed,
+  HEARTH_DEW_BONUS_PER_LEVEL,
   OfflineEarnings,
+  RestorationKey,
   SanctuaryUpgradeKey,
   getArrivalRatePerMin,
   getBloomMilestoneForCount,
@@ -93,6 +97,9 @@ export default function App() {
   const unlockBloomSkillFnRef = useRef<
     ((key: BloomSkillKey) => boolean) | null
   >(null);
+  const restoreLandmarkFnRef = useRef<
+    ((key: RestorationKey) => boolean) | null
+  >(null);
   const bloomFnRef = useRef<(() => boolean) | null>(null);
   const collectOfflineFnRef = useRef<((amount: number) => void) | null>(null);
   const hardResetFnRef = useRef<(() => void) | null>(null);
@@ -113,6 +120,8 @@ export default function App() {
       totalAdmissions: initialSave?.totalAdmissions ?? 0,
       dewdrops: initialSave?.dewdrops ?? 0,
       totalDewdropsEarned: initialSave?.totalDewdropsEarned ?? 0,
+      amberSap: initialSave?.amberSap ?? 0,
+      totalAmberSapEarned: initialSave?.totalAmberSapEarned ?? 0,
       rpm: 0,
       canopyCombo: 0,
       bestBounceCombo: initialSave?.bestBounceCombo ?? 0,
@@ -130,9 +139,16 @@ export default function App() {
       sanctuaryBlooms: blooms,
       availableBlooms: initialSave?.availableBlooms ?? blooms,
       bloomSkills: skills,
+      restorations: initialSave?.restorations
+        ? { ...initialSave.restorations }
+        : { ...DEFAULT_RESTORATIONS },
       bloomMilestone: getBloomMilestoneForCount(blooms),
       bloomsToGain: 0,
-      dewdropMultiplier: (1 + hearth * 0.35) * (1 + blooms * 0.5) * (1 + bonusPct),
+      dewdropMultiplier:
+        (1 + hearth * HEARTH_DEW_BONUS_PER_LEVEL) *
+        (1 + blooms * BLOOM_DEW_BONUS_PER_BLOOM) *
+        (1 + bonusPct) *
+        (skills.sanctuaryRelic ? 2.25 : 1),
       unlockedMilestones: unlocked,
       milestoneBonusPct: bonusPct,
       activeSpriteCap: DENSITY_CAPS[initialPreset].cap,
@@ -272,6 +288,13 @@ export default function App() {
     []
   );
 
+  const registerRestoreLandmarkFn = useCallback(
+    (fn: (key: RestorationKey) => boolean) => {
+      restoreLandmarkFnRef.current = fn;
+    },
+    []
+  );
+
   const registerBloomFn = useCallback((fn: () => boolean) => {
     bloomFnRef.current = fn;
   }, []);
@@ -302,13 +325,19 @@ export default function App() {
     unlockBloomSkillFnRef.current?.(key);
   }, []);
 
+  const handleRestoreLandmark = useCallback((key: RestorationKey) => {
+    soundEngine.unlock();
+    restoreLandmarkFnRef.current?.(key);
+  }, []);
+
   const handleBloomSanctuary = useCallback(() => {
     soundEngine.unlock();
     if (bloomFnRef.current?.()) {
-      setAutoStreamUnlocked(false);
-      setAutoSpin(false);
+      const keepAuto = metrics.bloomSkills.everflowLatch;
+      setAutoStreamUnlocked(keepAuto);
+      setAutoSpin(keepAuto);
     }
-  }, []);
+  }, [metrics.bloomSkills.everflowLatch]);
 
   const handleCollectOffline = useCallback(() => {
     soundEngine.unlock();
@@ -374,7 +403,7 @@ export default function App() {
   }, []);
 
   return (
-    <main className="relative h-screen w-screen touch-none overflow-hidden bg-[#26492D] select-none">
+    <main className="relative h-dvh w-dvw touch-none overflow-hidden bg-[#26492D] select-none">
       <GameCanvas
         initialSave={initialSave}
         autoStreamUnlocked={autoStreamUnlocked}
@@ -396,6 +425,7 @@ export default function App() {
         registerSaveNowFn={registerSaveNowFn}
         registerSanctuaryUpgradeFn={registerSanctuaryUpgradeFn}
         registerUnlockBloomSkillFn={registerUnlockBloomSkillFn}
+        registerRestoreLandmarkFn={registerRestoreLandmarkFn}
         registerBloomFn={registerBloomFn}
         registerCollectOfflineFn={registerCollectOfflineFn}
         registerHardResetFn={registerHardResetFn}
@@ -417,6 +447,7 @@ export default function App() {
           onUpgradeBlades={handleUpgradeBlades}
           onUpgradeSanctuary={handleUpgradeSanctuary}
           onUnlockBloomSkill={handleUnlockBloomSkill}
+          onRestoreLandmark={handleRestoreLandmark}
           onBloomSanctuary={handleBloomSanctuary}
           offlineEarnings={offlineEarnings}
           onCollectOffline={handleCollectOffline}

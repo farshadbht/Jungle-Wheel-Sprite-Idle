@@ -25,8 +25,10 @@ export interface WaterwheelContext {
   setBladeTier: (tier: BladeTier) => void;
   setSluiceLevel: (level: number) => void;
   setOverdrive: (enabled: boolean) => void;
+  setEverflow: (enabled: boolean) => void;
+  setBeaverDamLevel: (level: number) => void;
   getMaxOmega: () => number;
-  resetToTier1: () => void;
+  resetToTier1: (startTier?: BladeTier, keepAutoSpin?: boolean) => void;
   getBladeSpec: () => BladeTierSpec;
   applyDragDeltaAngle: (deltaAngle: number, dt: number) => void;
   startDrag: () => void;
@@ -42,6 +44,7 @@ export interface WaterwheelContext {
     skipVisualSync?: boolean
   ) => void;
   getRPM: () => number;
+  dispose: () => void;
 }
 
 interface SplashDrop {
@@ -60,17 +63,63 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
   group.position.set(0, 0.14, 0);
   scene.add(group);
 
-  const cedarMat = createToonMaterial(PALETTE.cedar);
-  const cedarDarkMat = createToonMaterial(PALETTE.cedarDark);
-  const bambooMat = createToonMaterial(PALETTE.bamboo);
-  const creamMat = createToonMaterial(PALETTE.cream);
-  const stoneMat = createToonMaterial(PALETTE.stone);
-  const leafTipMat = createToonMaterial(PALETTE.lotusPadRim);
-  const leafDarkMat = createToonMaterial(PALETTE.mossMid);
+  const trackedGeometries: THREE.BufferGeometry[] = [];
+  const trackedMaterials: THREE.Material[] = [];
+  const trackGeo = <T extends THREE.BufferGeometry>(geo: T): T => {
+    trackedGeometries.push(geo);
+    return geo;
+  };
+  const trackMat = <T extends THREE.Material>(mat: T): T => {
+    trackedMaterials.push(mat);
+    return mat;
+  };
+
+  const cedarMat = trackMat(createToonMaterial(PALETTE.cedar));
+  const cedarDarkMat = trackMat(createToonMaterial(PALETTE.cedarDark));
+  const bambooMat = trackMat(createToonMaterial(PALETTE.bamboo));
+  const creamMat = trackMat(createToonMaterial(PALETTE.cream));
+  const stoneMat = trackMat(createToonMaterial(PALETTE.stone));
+  const stoneWarmMat = trackMat(createToonMaterial(PALETTE.stoneWarm));
+  const leafTipMat = trackMat(createToonMaterial(PALETTE.lotusPadRim));
+  const leafDarkMat = trackMat(createToonMaterial(PALETTE.mossMid));
+  const mossLightMat = trackMat(createToonMaterial(PALETTE.mossLight));
+  const mossDarkMat = trackMat(createToonMaterial(PALETTE.mossDark));
+  const basaltMat = trackMat(
+    createToonMaterial(
+      new THREE.Color(PALETTE.stone).lerp(new THREE.Color(PALETTE.ink), 0.46)
+    )
+  );
+  const sporeGlowMat = trackMat(
+    createToonMaterial(PALETTE.water, {
+      emissive: PALETTE.water,
+      emissiveIntensity: 0.48,
+    })
+  );
+  const sporeGoldMat = trackMat(
+    createToonMaterial(PALETTE.windowGlow, {
+      emissive: PALETTE.windowGlow,
+      emissiveIntensity: 0.42,
+    })
+  );
+  const astrolabeBrassMat = trackMat(
+    createToonMaterial(
+      new THREE.Color(PALETTE.windowGlow).lerp(new THREE.Color(PALETTE.cedar), 0.22),
+      {
+        emissive: PALETTE.windowGlow,
+        emissiveIntensity: 0.22,
+      }
+    )
+  );
+  const astrolabeJewelMat = trackMat(
+    createToonMaterial(PALETTE.water, {
+      emissive: PALETTE.water,
+      emissiveIntensity: 0.4,
+    })
+  );
 
   // Stationary central stone & cedar bearing pier
   const pier = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.72, 0.92, 0.9, 10),
+    trackGeo(new THREE.CylinderGeometry(0.72, 0.92, 0.9, 10)),
     stoneMat
   );
   pier.position.y = -0.3;
@@ -85,7 +134,7 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
 
   // Central Wooden Hub Drum
   const hub = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.95, 1.02, 0.65, 12),
+    trackGeo(new THREE.CylinderGeometry(0.95, 1.02, 0.65, 12)),
     cedarDarkMat
   );
   hub.position.y = 0.15;
@@ -95,7 +144,7 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
   rotor.add(hub);
 
   const hubCap = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.55, 0.72, 0.28, 12),
+    trackGeo(new THREE.CylinderGeometry(0.55, 0.72, 0.28, 12)),
     creamMat
   );
   hubCap.position.y = 0.56;
@@ -104,7 +153,7 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
   rotor.add(hubCap);
 
   const finial = new THREE.Mesh(
-    new THREE.SphereGeometry(0.24, 10, 10),
+    trackGeo(new THREE.SphereGeometry(0.24, 10, 10)),
     bambooMat
   );
   finial.position.y = 0.78;
@@ -113,7 +162,7 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
 
   // Inner Guide Ring & Wooden Slatted Carrier Ring
   const innerRim = new THREE.Mesh(
-    new THREE.TorusGeometry(2.1, 0.09, 7, 28),
+    trackGeo(new THREE.TorusGeometry(2.1, 0.09, 7, 28)),
     bambooMat
   );
   innerRim.rotation.x = Math.PI / 2;
@@ -123,12 +172,14 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
   rotor.add(innerRim);
 
   const deckRing = new THREE.Mesh(
-    new THREE.RingGeometry(1.05, 3.55, 30),
-    createToonMaterial(0xb98552, {
-      transparent: true,
-      opacity: 0.72,
-      side: THREE.DoubleSide,
-    })
+    trackGeo(new THREE.RingGeometry(1.05, 3.55, 30)),
+    trackMat(
+      createToonMaterial(PALETTE.cedar, {
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+      })
+    )
   );
   deckRing.rotation.x = -Math.PI / 2;
   deckRing.position.y = 0.02;
@@ -137,7 +188,7 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
 
   // Outer Structural Rims per tier (toggled smoothly)
   const rimTier12 = new THREE.Mesh(
-    new THREE.TorusGeometry(3.6, 0.12, 8, 36),
+    trackGeo(new THREE.TorusGeometry(3.6, 0.12, 8, 36)),
     cedarDarkMat
   );
   rimTier12.rotation.x = Math.PI / 2;
@@ -147,7 +198,7 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
   rotor.add(rimTier12);
 
   const rimTier3 = new THREE.Mesh(
-    new THREE.TorusGeometry(4.15, 0.13, 8, 36),
+    trackGeo(new THREE.TorusGeometry(4.15, 0.13, 8, 36)),
     leafDarkMat
   );
   rimTier3.rotation.x = Math.PI / 2;
@@ -157,17 +208,146 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
   addInkOutline(rimTier3, 1.05);
   rotor.add(rimTier3);
 
+  // Tier 4 Outer Basalt Rim + Moss Keystones
+  const rimTier4Group = new THREE.Group();
+  rimTier4Group.visible = false;
+  rotor.add(rimTier4Group);
+
+  const rimTier4 = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(4.32, 0.16, 8, 36)),
+    basaltMat
+  );
+  rimTier4.rotation.x = Math.PI / 2;
+  rimTier4.position.y = 0.13;
+  rimTier4.castShadow = true;
+  addInkOutline(rimTier4, 1.05);
+  rimTier4Group.add(rimTier4);
+
+  const t4KeystoneGeo = trackGeo(new THREE.BoxGeometry(0.32, 0.24, 0.42));
+  for (let k = 0; k < WHEEL_PADDLE_COUNT; k++) {
+    const ka = ((k + 0.5) / WHEEL_PADDLE_COUNT) * Math.PI * 2;
+    const keystone = new THREE.Mesh(t4KeystoneGeo, leafDarkMat);
+    keystone.position.set(Math.cos(ka) * 4.32, 0.16, -Math.sin(ka) * 4.32);
+    keystone.rotation.y = ka;
+    keystone.castShadow = true;
+    addInkOutline(keystone, 1.07);
+    rimTier4Group.add(keystone);
+  }
+
+  // Tier 5 Outer Mycelium Rim + Bioluminescent Spore Beads
+  const rimTier5Group = new THREE.Group();
+  rimTier5Group.visible = false;
+  rotor.add(rimTier5Group);
+
+  const rimTier5 = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(4.5, 0.13, 8, 40)),
+    mossDarkMat
+  );
+  rimTier5.rotation.x = Math.PI / 2;
+  rimTier5.position.y = 0.12;
+  rimTier5.castShadow = true;
+  addInkOutline(rimTier5, 1.05);
+  rimTier5Group.add(rimTier5);
+
+  const t5RimSporeGeo = trackGeo(new THREE.SphereGeometry(0.14, 8, 8));
+  for (let n = 0; n < WHEEL_PADDLE_COUNT * 2; n++) {
+    const na = (n / (WHEEL_PADDLE_COUNT * 2)) * Math.PI * 2;
+    const node = new THREE.Mesh(
+      t5RimSporeGeo,
+      n % 2 === 0 ? sporeGlowMat : sporeGoldMat
+    );
+    node.position.set(Math.cos(na) * 4.5, 0.22, -Math.sin(na) * 4.5);
+    addInkOutline(node, 1.09);
+    rimTier5Group.add(node);
+  }
+
+  // Tier 6 Outer Astrolabe Rim + Concentric Counter-Rotating Inner & Outer Ring Segments
+  const rimTier6Group = new THREE.Group();
+  rimTier6Group.visible = false;
+  rotor.add(rimTier6Group);
+
+  const rimTier6Base = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(4.7, 0.13, 8, 44)),
+    cedarDarkMat
+  );
+  rimTier6Base.rotation.x = Math.PI / 2;
+  rimTier6Base.position.y = 0.11;
+  rimTier6Base.castShadow = true;
+  addInkOutline(rimTier6Base, 1.05);
+  rimTier6Group.add(rimTier6Base);
+
+  const astrolabeInnerRingGroup = new THREE.Group();
+  rimTier6Group.add(astrolabeInnerRingGroup);
+
+  const astrolabeInnerRing = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(2.55, 0.085, 8, 36)),
+    astrolabeBrassMat
+  );
+  astrolabeInnerRing.rotation.x = Math.PI / 2;
+  astrolabeInnerRing.position.y = 0.28;
+  astrolabeInnerRing.castShadow = true;
+  addInkOutline(astrolabeInnerRing, 1.06);
+  astrolabeInnerRingGroup.add(astrolabeInnerRing);
+
+  const astrolabeInnerArcGeo = trackGeo(
+    new THREE.TorusGeometry(2.55, 0.13, 7, 12, Math.PI * 0.24)
+  );
+  const astrolabeGemGeo = trackGeo(new THREE.OctahedronGeometry(0.16, 0));
+  for (let a = 0; a < 4; a++) {
+    const aa = (a / 4) * Math.PI * 2;
+    const innerArc = new THREE.Mesh(astrolabeInnerArcGeo, cedarMat);
+    innerArc.rotation.x = Math.PI / 2;
+    innerArc.rotation.z = aa;
+    innerArc.position.y = 0.29;
+    addInkOutline(innerArc, 1.07);
+    astrolabeInnerRingGroup.add(innerArc);
+
+    const gem = new THREE.Mesh(astrolabeGemGeo, astrolabeJewelMat);
+    gem.position.set(Math.cos(aa) * 2.55, 0.36, -Math.sin(aa) * 2.55);
+    addInkOutline(gem, 1.09);
+    astrolabeInnerRingGroup.add(gem);
+  }
+
+  const astrolabeOuterRingGroup = new THREE.Group();
+  rimTier6Group.add(astrolabeOuterRingGroup);
+
+  const astrolabeOuterArcGeo = trackGeo(
+    new THREE.TorusGeometry(4.72, 0.18, 8, 14, Math.PI * 0.22)
+  );
+  const astrolabeFinialGeo = trackGeo(new THREE.SphereGeometry(0.16, 8, 8));
+  for (let o = 0; o < 5; o++) {
+    const oa = (o / 5) * Math.PI * 2;
+    const outerArc = new THREE.Mesh(astrolabeOuterArcGeo, astrolabeBrassMat);
+    outerArc.rotation.x = Math.PI / 2;
+    outerArc.rotation.z = oa;
+    outerArc.position.y = 0.24;
+    outerArc.castShadow = true;
+    addInkOutline(outerArc, 1.06);
+    astrolabeOuterRingGroup.add(outerArc);
+
+    const orb = new THREE.Mesh(astrolabeFinialGeo, creamMat);
+    orb.position.set(
+      Math.cos(oa + Math.PI * 0.11) * 4.72,
+      0.34,
+      -Math.sin(oa + Math.PI * 0.11) * 4.72
+    );
+    addInkOutline(orb, 1.09);
+    astrolabeOuterRingGroup.add(orb);
+  }
+
   // Overdrive Flywheel 3D Brass Rim & Counterweights
   const overdriveGroup = new THREE.Group();
   overdriveGroup.visible = false;
   rotor.add(overdriveGroup);
 
-  const brassMat = createToonMaterial(0xf3b844, {
-    emissive: 0xffd166,
-    emissiveIntensity: 0.22,
-  });
+  const brassMat = trackMat(
+    createToonMaterial(0xf3b844, {
+      emissive: 0xffd166,
+      emissiveIntensity: 0.22,
+    })
+  );
   const flywheelBand = new THREE.Mesh(
-    new THREE.TorusGeometry(2.14, 0.13, 8, 32),
+    trackGeo(new THREE.TorusGeometry(2.14, 0.13, 8, 32)),
     brassMat
   );
   flywheelBand.rotation.x = Math.PI / 2;
@@ -176,7 +356,9 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
   addInkOutline(flywheelBand, 1.07);
   overdriveGroup.add(flywheelBand);
 
-  const counterweightGeo = new THREE.CylinderGeometry(0.22, 0.24, 0.26, 8);
+  const counterweightGeo = trackGeo(
+    new THREE.CylinderGeometry(0.22, 0.24, 0.26, 8)
+  );
   for (let w = 0; w < 5; w++) {
     const wa = (w / 5) * Math.PI * 2;
     const weight = new THREE.Mesh(counterweightGeo, brassMat);
@@ -191,33 +373,37 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
   overchargeGroup.position.y = 0.34;
   group.add(overchargeGroup);
 
-  const overchargeBaseMat = new THREE.MeshBasicMaterial({
-    color: 0xffd166,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-  });
+  const overchargeBaseMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xffd166,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    })
+  );
   const overchargeBaseRing = new THREE.Mesh(
-    new THREE.TorusGeometry(1.28, 0.045, 8, 36),
+    trackGeo(new THREE.TorusGeometry(1.28, 0.045, 8, 36)),
     overchargeBaseMat
   );
   overchargeBaseRing.rotation.x = Math.PI / 2;
   overchargeGroup.add(overchargeBaseRing);
 
   const OVERCHARGE_SEGMENTS = 16;
-  const overchargeSegGeo = new THREE.BoxGeometry(0.11, 0.075, 0.24);
+  const overchargeSegGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.075, 0.24));
   const overchargeSegments: Array<{
     mesh: THREE.Mesh;
     mat: THREE.MeshBasicMaterial;
   }> = [];
   for (let s = 0; s < OVERCHARGE_SEGMENTS; s++) {
     const segAngle = (s / OVERCHARGE_SEGMENTS) * Math.PI * 2;
-    const segMat = new THREE.MeshBasicMaterial({
-      color: 0xffd166,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    });
+    const segMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffd166,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      })
+    );
     const segMesh = new THREE.Mesh(overchargeSegGeo, segMat);
     segMesh.position.set(Math.cos(segAngle) * 1.28, 0.02, -Math.sin(segAngle) * 1.28);
     segMesh.rotation.y = segAngle;
@@ -232,28 +418,32 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
   shockwaveGroup.visible = false;
   group.add(shockwaveGroup);
 
-  const shockwaveDiscMat = new THREE.MeshBasicMaterial({
-    color: 0xf7fbff,
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-  });
+  const shockwaveDiscMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xf7fbff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    })
+  );
   const shockwaveDisc = new THREE.Mesh(
-    new THREE.RingGeometry(0.86, 1.22, 42),
+    trackGeo(new THREE.RingGeometry(0.86, 1.22, 42)),
     shockwaveDiscMat
   );
   shockwaveDisc.rotation.x = -Math.PI / 2;
   shockwaveGroup.add(shockwaveDisc);
 
-  const shockwaveTorusMat = new THREE.MeshBasicMaterial({
-    color: 0xffd166,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-  });
+  const shockwaveTorusMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xffd166,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    })
+  );
   const shockwaveTorus = new THREE.Mesh(
-    new THREE.TorusGeometry(1.04, 0.06, 8, 42),
+    trackGeo(new THREE.TorusGeometry(1.04, 0.06, 8, 42)),
     shockwaveTorusMat
   );
   shockwaveTorus.rotation.x = Math.PI / 2;
@@ -265,31 +455,89 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
   leafTipShape.quadraticCurveTo(0.45, -0.2, 0.78, 0);
   leafTipShape.quadraticCurveTo(0.45, 0.2, 0, 0.26);
   leafTipShape.closePath();
-  const leafTipGeo = new THREE.ExtrudeGeometry(leafTipShape, {
-    depth: 0.12,
-    bevelEnabled: true,
-    bevelThickness: 0.02,
-    bevelSize: 0.02,
-    bevelSegments: 1,
-  });
+  const leafTipGeo = trackGeo(
+    new THREE.ExtrudeGeometry(leafTipShape, {
+      depth: 0.12,
+      bevelEnabled: true,
+      bevelThickness: 0.02,
+      bevelSize: 0.02,
+      bevelSegments: 1,
+    })
+  );
   leafTipGeo.center();
 
-  // Build 10 Radial Spokes + 3 Distinct Blade Tier Assemblies
+  // Curved organic spore-fin shape for Tier 5 Bioluminescent Mycelium Rotor
+  const sporeFinShape = new THREE.Shape();
+  sporeFinShape.moveTo(0, -0.14);
+  sporeFinShape.quadraticCurveTo(1.15, -0.34, 2.55, -0.18);
+  sporeFinShape.quadraticCurveTo(2.95, -0.02, 2.7, 0.24);
+  sporeFinShape.quadraticCurveTo(1.5, 0.16, 0, 0.14);
+  sporeFinShape.closePath();
+  const t5SporeFinGeo = trackGeo(
+    new THREE.ExtrudeGeometry(sporeFinShape, {
+      depth: 0.16,
+      bevelEnabled: true,
+      bevelThickness: 0.025,
+      bevelSize: 0.025,
+      bevelSegments: 1,
+    })
+  );
+
+  // Celestial astrolabe fin shape for Tier 6 Ancient Canopy Astrolabe Wheel
+  const astrolabeFinShape = new THREE.Shape();
+  astrolabeFinShape.moveTo(0, -0.12);
+  astrolabeFinShape.lineTo(2.75, -0.28);
+  astrolabeFinShape.quadraticCurveTo(3.25, 0, 2.85, 0.26);
+  astrolabeFinShape.lineTo(0, 0.12);
+  astrolabeFinShape.closePath();
+  const t6FinGeo = trackGeo(
+    new THREE.ExtrudeGeometry(astrolabeFinShape, {
+      depth: 0.13,
+      bevelEnabled: true,
+      bevelThickness: 0.02,
+      bevelSize: 0.02,
+      bevelSegments: 1,
+    })
+  );
+
+  // Build 10 Radial Spokes + 6 Distinct Blade Tier Assemblies
   const tier1Groups: THREE.Group[] = [];
   const tier2Groups: THREE.Group[] = [];
   const tier3Groups: THREE.Group[] = [];
+  const tier4Groups: THREE.Group[] = [];
+  const tier5Groups: THREE.Group[] = [];
+  const tier6Groups: THREE.Group[] = [];
 
-  const spokeBaseGeo = new THREE.BoxGeometry(2.75, 0.11, 0.17);
-  const t1PaddleGeo = new THREE.BoxGeometry(2.35, 0.42, 0.11);
-  const t1BandGeo = new THREE.BoxGeometry(0.14, 0.46, 0.16);
+  const spokeBaseGeo = trackGeo(new THREE.BoxGeometry(2.75, 0.11, 0.17));
+  const t1PaddleGeo = trackGeo(new THREE.BoxGeometry(2.35, 0.42, 0.11));
+  const t1BandGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.46, 0.16));
 
-  const t2BackGeo = new THREE.BoxGeometry(2.68, 0.58, 0.14);
-  const t2FloorGeo = new THREE.BoxGeometry(2.68, 0.12, 0.56);
-  const t2CheekGeo = new THREE.BoxGeometry(0.14, 0.42, 0.56);
-  const t2TrimGeo = new THREE.BoxGeometry(0.22, 0.6, 0.16);
+  const t2BackGeo = trackGeo(new THREE.BoxGeometry(2.68, 0.58, 0.14));
+  const t2FloorGeo = trackGeo(new THREE.BoxGeometry(2.68, 0.12, 0.56));
+  const t2CheekGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.42, 0.56));
+  const t2TrimGeo = trackGeo(new THREE.BoxGeometry(0.22, 0.6, 0.16));
 
-  const t3ArmGeo = new THREE.BoxGeometry(3.25, 0.5, 0.14);
-  const t3ScoopGeo = new THREE.BoxGeometry(3.1, 0.12, 0.58);
+  const t3ArmGeo = trackGeo(new THREE.BoxGeometry(3.25, 0.5, 0.14));
+  const t3ScoopGeo = trackGeo(new THREE.BoxGeometry(3.1, 0.12, 0.58));
+  const t3SpineGeo = trackGeo(new THREE.BoxGeometry(0.56, 0.08, 0.08));
+
+  const t4SpokeGeo = trackGeo(new THREE.BoxGeometry(3.35, 0.2, 0.3));
+  const t4CupGeo = trackGeo(
+    new THREE.CylinderGeometry(0.27, 0.24, 1.08, 8, 1, false, 0, Math.PI)
+  );
+  const t4SplitterGeo = trackGeo(new THREE.BoxGeometry(1.14, 0.46, 0.12));
+  const t4FloorGeo = trackGeo(new THREE.BoxGeometry(1.22, 0.12, 0.72));
+  const t4MossLipGeo = trackGeo(new THREE.BoxGeometry(1.18, 0.1, 0.68));
+
+  const t5StemGeo = trackGeo(new THREE.BoxGeometry(3.4, 0.16, 0.22));
+  const t5GillGeo = trackGeo(new THREE.BoxGeometry(2.35, 0.1, 0.12));
+  const t5CapGeo = trackGeo(new THREE.SphereGeometry(0.22, 9, 7));
+  const t5BulbGeo = trackGeo(new THREE.SphereGeometry(0.11, 8, 8));
+
+  const t6SpokeGeo = trackGeo(new THREE.BoxGeometry(3.6, 0.15, 0.22));
+  const t6BracketGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.46, 0.52));
+  const t6InlayGeo = trackGeo(new THREE.BoxGeometry(2.4, 0.09, 0.14));
+  const t6StarGeo = trackGeo(new THREE.OctahedronGeometry(0.18, 0));
 
   for (let i = 0; i < WHEEL_PADDLE_COUNT; i++) {
     const theta = (i / WHEEL_PADDLE_COUNT) * Math.PI * 2;
@@ -380,10 +628,7 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
     addInkOutline(leafTip, 1.08);
     t3.add(leafTip);
 
-    const creamSpine = new THREE.Mesh(
-      new THREE.BoxGeometry(0.56, 0.08, 0.08),
-      creamMat
-    );
+    const creamSpine = new THREE.Mesh(t3SpineGeo, creamMat);
     creamSpine.position.set(4.24, 0.29, 0.0);
     creamSpine.rotation.y = -0.15;
     addInkOutline(creamSpine, 1.08);
@@ -391,12 +636,130 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
 
     bayGroup.add(t3);
     tier3Groups.push(t3);
+
+    // --- Tier 4: Carved Basalt Pelton Wheel ---
+    const t4 = new THREE.Group();
+    t4.visible = false;
+
+    const t4Spoke = new THREE.Mesh(t4SpokeGeo, basaltMat);
+    t4Spoke.position.set(2.58, 0.09, 0);
+    t4Spoke.castShadow = true;
+    addInkOutline(t4Spoke, 1.06);
+    t4.add(t4Spoke);
+
+    const t4Floor = new THREE.Mesh(t4FloorGeo, basaltMat);
+    t4Floor.position.set(3.45, 0.04, 0.0);
+    t4Floor.castShadow = true;
+    t4Floor.receiveShadow = true;
+    addInkOutline(t4Floor, 1.05);
+    t4.add(t4Floor);
+
+    for (const cz of [-0.22, 0.22]) {
+      const cup = new THREE.Mesh(t4CupGeo, basaltMat);
+      cup.position.set(3.48, 0.18, cz);
+      cup.rotation.z = Math.PI / 2;
+      cup.rotation.x = 0.35;
+      cup.castShadow = true;
+      addInkOutline(cup, 1.06);
+      t4.add(cup);
+    }
+
+    const t4Splitter = new THREE.Mesh(t4SplitterGeo, stoneWarmMat);
+    t4Splitter.position.set(3.48, 0.24, 0);
+    t4Splitter.castShadow = true;
+    addInkOutline(t4Splitter, 1.07);
+    t4.add(t4Splitter);
+
+    const t4MossLip = new THREE.Mesh(t4MossLipGeo, mossLightMat);
+    t4MossLip.position.set(3.52, 0.31, -0.12);
+    t4MossLip.rotation.x = 0.22;
+    addInkOutline(t4MossLip, 1.07);
+    t4.add(t4MossLip);
+
+    bayGroup.add(t4);
+    tier4Groups.push(t4);
+
+    // --- Tier 5: Bioluminescent Mycelium Rotor ---
+    const t5 = new THREE.Group();
+    t5.visible = false;
+
+    const t5Stem = new THREE.Mesh(t5StemGeo, mossDarkMat);
+    t5Stem.position.set(2.62, 0.08, 0);
+    t5Stem.castShadow = true;
+    addInkOutline(t5Stem, 1.06);
+    t5.add(t5Stem);
+
+    const t5Fin = new THREE.Mesh(t5SporeFinGeo, cedarDarkMat);
+    t5Fin.position.set(1.58, 0.12, 0.02);
+    t5Fin.rotation.x = Math.PI / 2 - 0.22;
+    t5Fin.castShadow = true;
+    addInkOutline(t5Fin, 1.06);
+    t5.add(t5Fin);
+
+    const t5Gill = new THREE.Mesh(t5GillGeo, sporeGlowMat);
+    t5Gill.position.set(2.85, 0.22, -0.06);
+    t5Gill.rotation.y = 0.06;
+    addInkOutline(t5Gill, 1.08);
+    t5.add(t5Gill);
+
+    const t5Cap = new THREE.Mesh(t5CapGeo, sporeGlowMat);
+    t5Cap.position.set(4.3, 0.24, 0.04);
+    t5Cap.scale.set(1.25, 0.72, 1.1);
+    t5Cap.castShadow = true;
+    addInkOutline(t5Cap, 1.08);
+    t5.add(t5Cap);
+
+    const t5Bulb = new THREE.Mesh(t5BulbGeo, sporeGoldMat);
+    t5Bulb.position.set(3.75, 0.28, -0.18);
+    addInkOutline(t5Bulb, 1.1);
+    t5.add(t5Bulb);
+
+    bayGroup.add(t5);
+    tier5Groups.push(t5);
+
+    // --- Tier 6: Ancient Canopy Astrolabe Wheel ---
+    const t6 = new THREE.Group();
+    t6.visible = false;
+
+    const t6Spoke = new THREE.Mesh(t6SpokeGeo, cedarDarkMat);
+    t6Spoke.position.set(2.78, 0.09, 0);
+    t6Spoke.castShadow = true;
+    addInkOutline(t6Spoke, 1.06);
+    t6.add(t6Spoke);
+
+    const t6Fin = new THREE.Mesh(t6FinGeo, cedarMat);
+    t6Fin.position.set(1.52, 0.13, 0.0);
+    t6Fin.rotation.x = Math.PI / 2 - 0.24;
+    t6Fin.castShadow = true;
+    addInkOutline(t6Fin, 1.055);
+    t6.add(t6Fin);
+
+    const t6Inlay = new THREE.Mesh(t6InlayGeo, astrolabeBrassMat);
+    t6Inlay.position.set(2.92, 0.22, -0.02);
+    t6Inlay.castShadow = true;
+    addInkOutline(t6Inlay, 1.07);
+    t6.add(t6Inlay);
+
+    const t6Bracket = new THREE.Mesh(t6BracketGeo, astrolabeBrassMat);
+    t6Bracket.position.set(4.02, 0.2, 0.0);
+    addInkOutline(t6Bracket, 1.07);
+    t6.add(t6Bracket);
+
+    const t6Star = new THREE.Mesh(t6StarGeo, astrolabeJewelMat);
+    t6Star.position.set(4.56, 0.28, 0.0);
+    addInkOutline(t6Star, 1.09);
+    t6.add(t6Star);
+
+    bayGroup.add(t6);
+    tier6Groups.push(t6);
   }
 
   // Dynamic Water Splash Droplets (InstancedMesh)
   const MAX_SPLASH = 36;
-  const splashGeo = new THREE.SphereGeometry(0.11, 6, 6);
-  const splashMat = new THREE.MeshBasicMaterial({ color: PALETTE.waterFoam });
+  const splashGeo = trackGeo(new THREE.SphereGeometry(0.11, 6, 6));
+  const splashMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: PALETTE.waterFoam })
+  );
   const splashInst = new THREE.InstancedMesh(splashGeo, splashMat, MAX_SPLASH);
   splashInst.frustumCulled = false;
   scene.add(splashInst);
@@ -419,13 +782,15 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
 
   // Dynamic Surface Water Foam Trails behind spinning paddles
   const PADDLE_WAKE_COUNT = 32;
-  const wakeGeo = new THREE.SphereGeometry(0.18, 7, 5);
-  const wakeMat = new THREE.MeshBasicMaterial({
-    color: PALETTE.waterFoam,
-    transparent: true,
-    opacity: 0.78,
-    depthWrite: false,
-  });
+  const wakeGeo = trackGeo(new THREE.SphereGeometry(0.18, 7, 5));
+  const wakeMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: PALETTE.waterFoam,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    })
+  );
   const wakeInst = new THREE.InstancedMesh(wakeGeo, wakeMat, PADDLE_WAKE_COUNT);
   wakeInst.frustumCulled = false;
   scene.add(wakeInst);
@@ -459,6 +824,8 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
   let bladeTier: BladeTier = 1;
   let sluiceLevel = 0;
   let overdriveEnabled = false;
+  let everflowEnabled = false;
+  let beaverDamLevel = 0;
   let upgradePopScale = 1.0;
   let isDragging = false;
   let lastDragTime = 0;
@@ -468,6 +835,7 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
   let paddleSoundAngle = 0;
   let overchargeVisualProgress = 0;
   let shockwaveElapsed = -1;
+  let myceliumPulseTime = 0;
   const SHOCKWAVE_DURATION = 0.72;
 
   const BASE_MAX_OMEGA = 12.2;
@@ -480,7 +848,7 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
   };
 
   const setSluiceLevel = (level: number) => {
-    sluiceLevel = Math.max(0, Math.min(5, level));
+    sluiceLevel = Math.max(0, Math.min(15, level));
   };
 
   const setOverdrive = (enabled: boolean) => {
@@ -491,27 +859,44 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
     overdriveGroup.visible = enabled;
   };
 
+  const setEverflow = (enabled: boolean) => {
+    everflowEnabled = enabled;
+  };
+
+  const setBeaverDamLevel = (level: number) => {
+    beaverDamLevel = Math.max(0, Math.min(3, level));
+  };
+
   const setBladeTier = (tier: BladeTier) => {
     if (bladeTier === tier) return;
     bladeTier = tier;
-    rimTier12.visible = tier !== 3;
+    const spec = BLADE_TIERS[tier];
+    rimTier12.visible = tier <= 2;
     rimTier3.visible = tier === 3;
-    deckRing.scale.setScalar(tier === 3 ? 1.15 : tier === 2 ? 1.05 : 1.0);
+    rimTier4Group.visible = tier === 4;
+    rimTier5Group.visible = tier === 5;
+    rimTier6Group.visible = tier === 6;
+    deckRing.scale.setScalar(spec.wheelRadius / 3.65);
 
     for (let i = 0; i < WHEEL_PADDLE_COUNT; i++) {
       tier1Groups[i].visible = tier === 1;
       tier2Groups[i].visible = tier === 2;
       tier3Groups[i].visible = tier === 3;
+      tier4Groups[i].visible = tier === 4;
+      tier5Groups[i].visible = tier === 5;
+      tier6Groups[i].visible = tier === 6;
     }
 
     upgradePopScale = 1.14;
     omega += Math.sign(omega || 1) * 1.1;
   };
 
-  const resetToTier1 = () => {
-    setBladeTier(1);
+  const resetToTier1 = (startTier: BladeTier = 1, keepAutoSpin = false) => {
+    setBladeTier(startTier);
     sluiceLevel = 0;
-    autoSpin = false;
+    if (!keepAutoSpin) {
+      autoSpin = false;
+    }
     upgradePopScale = 1.18;
     omega = 0;
   };
@@ -628,7 +1013,7 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
     if (!isDragging) {
       // Sluice Channel Tuning & Overdrive Flywheel reduce water drag so spins glide longer
       const dragReduction =
-        (1 - sluiceLevel * 0.11) *
+        Math.max(0.22, 1 - sluiceLevel * 0.045) *
         (overdriveEnabled ? 0.56 : 1.0) *
         (petalFrenzyActive ? 0.65 : 1.0);
       const waterDrag = (Math.abs(omega) > 2.0 ? 0.92 : 0.68) * dragReduction;
@@ -636,6 +1021,7 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
 
       const monsoonMult = activeEvent === 'monsoon' ? 1.8 : 1.0;
       const overdriveAutoMult = overdriveEnabled ? 1.35 : 1.0;
+      const everflowAutoMult = everflowEnabled ? 1.25 : 1.0;
 
       if (petalFrenzyActive) {
         const spec = getBladeSpec();
@@ -648,10 +1034,20 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
           omega = THREE.MathUtils.damp(omega, dir * frenzyTarget, 3.2, dt);
         }
       } else if (autoSpin) {
+        const beaverDamTorqueMult = 1 + beaverDamLevel * 0.2;
         const autoTarget =
-          (1.35 + sluiceLevel * 0.32) * monsoonMult * overdriveAutoMult;
+          (1.35 + sluiceLevel * 0.24) *
+          monsoonMult *
+          overdriveAutoMult *
+          everflowAutoMult *
+          beaverDamTorqueMult;
         const target = omega < -0.2 ? -autoTarget : autoTarget;
-        omega = THREE.MathUtils.damp(omega, target, 1.45, dt);
+        omega = THREE.MathUtils.damp(
+          omega,
+          target,
+          1.45 * beaverDamTorqueMult,
+          dt
+        );
       } else if (activeEvent === 'monsoon') {
         const surgeTarget = 1.65 * overdriveAutoMult;
         const dir = omega < -0.2 ? -1 : 1;
@@ -669,8 +1065,22 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
       rotor.rotation.y = angle;
     }
     upgradePopScale = THREE.MathUtils.damp(upgradePopScale, 1.0, 9.5, dt);
+    const speedNow = Math.abs(omega);
+    if (bladeTier === 5) {
+      myceliumPulseTime += dt * (1.8 + speedNow * 0.45);
+    }
     if (!skipVisualSync) {
       rotor.scale.setScalar(upgradePopScale);
+      if (bladeTier === 5) {
+        const rpmBoost = Math.min(0.75, speedNow * 0.065);
+        sporeGlowMat.emissiveIntensity =
+          0.42 + rpmBoost + Math.sin(myceliumPulseTime) * 0.18;
+        sporeGoldMat.emissiveIntensity =
+          0.38 + rpmBoost * 0.85 + Math.cos(myceliumPulseTime * 1.15) * 0.16;
+      } else if (bladeTier === 6) {
+        astrolabeInnerRingGroup.rotation.y = -angle * 1.72;
+        astrolabeOuterRingGroup.rotation.y = -angle * 1.32;
+      }
     }
 
     // Animate Hub Overcharge Ring
@@ -808,6 +1218,17 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
 
   const getRPM = () => (Math.abs(omega) * 60) / (Math.PI * 2);
 
+  const dispose = () => {
+    for (const geo of trackedGeometries) {
+      geo.dispose();
+    }
+    for (const mat of trackedMaterials) {
+      mat.dispose();
+    }
+    trackedGeometries.length = 0;
+    trackedMaterials.length = 0;
+  };
+
   return {
     group,
     rotor,
@@ -830,6 +1251,8 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
     setBladeTier,
     setSluiceLevel,
     setOverdrive,
+    setEverflow,
+    setBeaverDamLevel,
     getMaxOmega,
     resetToTier1,
     getBladeSpec,
@@ -842,5 +1265,6 @@ export function buildWaterwheel(scene: THREE.Scene): WaterwheelContext {
     triggerShockwaveRipple,
     update,
     getRPM,
+    dispose,
   };
 }

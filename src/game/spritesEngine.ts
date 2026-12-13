@@ -12,14 +12,19 @@ import {
 import {
   AUTO_STREAM_UNLOCK_COST,
   ActiveClearingEvent,
+  BLOOM_DEW_BONUS_PER_BLOOM,
   BLOOM_SKILLS,
+  BladeTier,
   BloomSkillKey,
   BloomSkillsState,
   CLEARING_EVENTS,
   ClearingEventId,
   DENSITY_CAPS,
   DensityPreset,
+  HEARTH_DEW_BONUS_PER_LEVEL,
   MILESTONES,
+  RESTORATIONS,
+  RestorationKey,
   SANCTUARY_UPGRADES,
   SanctuaryLevels,
   SanctuaryUpgradeKey,
@@ -32,6 +37,7 @@ import {
 } from './types';
 import {
   DEFAULT_BLOOM_SKILLS,
+  DEFAULT_RESTORATIONS,
   SavedGameState,
   computeMilestoneBonusPct,
 } from './persistence';
@@ -73,6 +79,7 @@ interface SpriteAgent {
   bayOffsetAngle: number;
   wheelRadius: number;
   bouncesLeft: number;
+  bounceChainCount: number;
   lastPadIndex: number;
   targetPadIndex: number;
   returnWaypointX: number;
@@ -86,13 +93,16 @@ export interface SpritesEngineContext {
   update: (dt: number, elapsed: number, skipVisualSync?: boolean) => void;
   getActiveEventId: () => ClearingEventId | null;
   isPetalFrenzyActive: () => boolean;
+  getSurpriseSpawnMult: () => number;
   triggerGoldenLotusTap: (worldX: number, worldY: number, worldZ: number) => void;
   triggerMossyLogTap: (worldX: number, worldY: number, worldZ: number) => void;
   spendDewdrops: (amount: number) => boolean;
+  spendResources: (dewdropCost: number, amberSapCost?: number) => boolean;
   unlockAutoStream: () => boolean;
   setDensityPreset: (preset: DensityPreset) => void;
   upgradeSanctuary: (key: SanctuaryUpgradeKey) => boolean;
   unlockBloomSkill: (key: BloomSkillKey) => boolean;
+  restoreLandmark: (key: RestorationKey) => boolean;
   bloomSanctuary: () => boolean;
   evaluateMilestones: () => void;
   collectOfflineDewdrops: (amount: number) => void;
@@ -102,6 +112,8 @@ export interface SpritesEngineContext {
     totalAdmissions: number;
     dewdrops: number;
     totalDewdropsEarned: number;
+    amberSap: number;
+    totalAmberSapEarned: number;
     canopyCombo: number;
     bestBounceCombo: number;
     canopyComboExpiresAt: number;
@@ -111,6 +123,7 @@ export interface SpritesEngineContext {
     sanctuaryBlooms: number;
     availableBlooms: number;
     bloomSkills: BloomSkillsState;
+    restorations: Record<RestorationKey, number>;
     bloomMilestone: number;
     bloomsToGain: number;
     dewdropMultiplier: number;
@@ -128,10 +141,10 @@ export interface SpritesEngineContext {
 const WAYPOINTS: Array<{ x: number; z: number }> = [
   { x: -14.2, z: 7.9 },
   { x: -12.3, z: 6.7 },
-  { x: -10.5, z: 5.5 },
+  { x: -10.75, z: 5.65 },
   { x: -8.8, z: 4.3 },
-  { x: -7.1, z: 3.1 },
-  { x: -5.8, z: 1.8 },
+  { x: -6.95, z: 2.95 },
+  { x: -5.85, z: 1.75 },
   { x: -4.7, z: 0.6 },
 ];
 
@@ -159,26 +172,58 @@ function normalizeAngle(a: number): number {
 }
 
 function groundHeightAt(x: number, z: number): number {
+  // Arched wooden footbridge centered at (-8.8, 0, 4.3) with rotation.y = +0.58:
+  // Local-to-world is (lx*cos + lz*sin, -lx*sin + lz*cos), so inverse is:
   const dx = x - -8.8;
   const dz = z - 4.3;
-  const cos = Math.cos(-0.58);
-  const sin = Math.sin(-0.58);
+  const cos = Math.cos(0.58);
+  const sin = Math.sin(0.58);
   const lx = dx * cos - dz * sin;
   const lz = dx * sin + dz * cos;
-  if (Math.abs(lx) < 1.65 && Math.abs(lz) < 0.85) {
-    const t = lx / 3.1;
-    return Math.cos(t * Math.PI) * 0.44 + 0.12;
+  const absLx = Math.abs(lx);
+  if (absLx < 1.92 && Math.abs(lz) < 0.88) {
+    if (absLx <= 1.55) {
+      const t = lx / 3.1;
+      return Math.cos(t * Math.PI) * 0.44 + 0.11;
+    }
+    // Smooth end-ramp down to bank height (0.02) over |lx| = 1.55..1.92
+    const rampT = (absLx - 1.55) / (1.92 - 1.55);
+    return THREE.MathUtils.lerp(0.11, 0.02, rampT);
   }
 
-  if (x >= -5.45 && x <= -3.25 && Math.abs(z) <= 1.5) {
-    return 0.16;
+  // Entry dock (-X bank edge: [-5.45, -3.25] x [-1.5, 1.5], y = 0.16) with smooth approach ramp
+  if (x >= -5.85 && x <= -3.15 && Math.abs(z) <= 1.75) {
+    if (x >= -5.45 && x <= -3.25 && Math.abs(z) <= 1.5) {
+      return 0.16;
+    }
+    const edgeDist = Math.max(
+      0,
+      -5.45 - x,
+      x - -3.25,
+      Math.abs(z) - 1.5
+    );
+    const rampAlpha = Math.max(0, Math.min(1, 1 - edgeDist / 0.4));
+    return THREE.MathUtils.lerp(0.02, 0.16, rampAlpha);
   }
 
-  if (x >= 3.1 && x <= 6.3 && z >= -0.8 && z <= 1.4) {
-    return 0.16;
+  // Cabin sluice deck (+X bank: [3.1, 6.3] x [-0.8, 1.4], y = 0.16) with smooth border transition
+  if (x >= 2.85 && x <= 6.55 && z >= -1.05 && z <= 1.65) {
+    if (x >= 3.1 && x <= 6.3 && z >= -0.8 && z <= 1.4) {
+      return 0.16;
+    }
+    const edgeDist = Math.max(
+      0,
+      3.1 - x,
+      x - 6.3,
+      -0.8 - z,
+      z - 1.4
+    );
+    const rampAlpha = Math.max(0, Math.min(1, 1 - edgeDist / 0.25));
+    return THREE.MathUtils.lerp(0.02, 0.16, rampAlpha);
   }
 
-  if (Math.abs(x) < 2.55) {
+  // Main stream bed (straight channel + downstream bend)
+  if (z <= 20.5 && Math.abs(x) < 2.55) {
     return -0.16;
   }
 
@@ -398,6 +443,84 @@ export function buildSpritesEngine(
   if (acornCapInst.instanceColor) acornCapInst.instanceColor.needsUpdate = true;
   if (sproutCapInst.instanceColor) sproutCapInst.instanceColor.needsUpdate = true;
 
+  const OTTER_SPLASH_COUNT = 56;
+  const OTTER_RING_COUNT = 12;
+  const otterDropGeo = new THREE.SphereGeometry(0.085, 6, 5);
+  const otterDropMat = new THREE.MeshBasicMaterial({
+    color: PALETTE.waterFoam,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+  });
+  const otterDropInst = new THREE.InstancedMesh(
+    otterDropGeo,
+    otterDropMat,
+    OTTER_SPLASH_COUNT
+  );
+  otterDropInst.frustumCulled = false;
+
+  const otterRingGeo = new THREE.RingGeometry(0.18, 0.36, 16);
+  otterRingGeo.rotateX(-Math.PI / 2);
+  const otterRingMat = new THREE.MeshBasicMaterial({
+    color: PALETTE.waterFoam,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const otterRingInst = new THREE.InstancedMesh(
+    otterRingGeo,
+    otterRingMat,
+    OTTER_RING_COUNT
+  );
+  otterRingInst.frustumCulled = false;
+
+  interface OtterDrop {
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    life: number;
+    maxLife: number;
+    size: number;
+  }
+  interface OtterRing {
+    x: number;
+    y: number;
+    z: number;
+    life: number;
+    maxLife: number;
+  }
+  const otterDrops: OtterDrop[] = Array.from(
+    { length: OTTER_SPLASH_COUNT },
+    () => ({
+      x: 0,
+      y: -30,
+      z: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      life: 1,
+      maxLife: 1,
+      size: 1,
+    })
+  );
+  const otterRings: OtterRing[] = Array.from(
+    { length: OTTER_RING_COUNT },
+    () => ({
+      x: 0,
+      y: -30,
+      z: 0,
+      life: 1,
+      maxLife: 1,
+    })
+  );
+  let otterDropCursor = 0;
+  let otterRingCursor = 0;
+  let lastOtterSplashSoundAt = 0;
+
   scene.add(
     shadowInst,
     bodyOutlineInst,
@@ -407,13 +530,17 @@ export function buildSpritesEngine(
     bodyInst,
     leafCapInst,
     acornCapInst,
-    sproutCapInst
+    sproutCapInst,
+    otterDropInst,
+    otterRingInst
   );
 
   let spritesAdmitted = initialSave?.spritesAdmitted ?? 0;
   let totalAdmissions = initialSave?.totalAdmissions ?? 0;
   let dewdrops = initialSave?.dewdrops ?? 0;
   let totalDewdropsEarned = initialSave?.totalDewdropsEarned ?? 0;
+  let amberSap = initialSave?.amberSap ?? 0;
+  let totalAmberSapEarned = initialSave?.totalAmberSapEarned ?? 0;
   let canopyCombo = 0;
   let bestBounceCombo = initialSave?.bestBounceCombo ?? 0;
   let canopyComboExpiresAt = 0;
@@ -433,6 +560,9 @@ export function buildSpritesEngine(
   const bloomSkills: BloomSkillsState = initialSave?.bloomSkills
     ? { ...initialSave.bloomSkills }
     : { ...DEFAULT_BLOOM_SKILLS };
+  const restorations: Record<RestorationKey, number> = initialSave?.restorations
+    ? { ...initialSave.restorations }
+    : { ...DEFAULT_RESTORATIONS };
   const unlockedMilestones: string[] = initialSave?.unlockedMilestones
     ? [...initialSave.unlockedMilestones]
     : [];
@@ -477,6 +607,7 @@ export function buildSpritesEngine(
             bayOffsetAngle: 0,
             wheelRadius: 2.4,
             bouncesLeft: 0,
+            bounceChainCount: 0,
             lastPadIndex: -1,
             targetPadIndex: -1,
             returnWaypointX: -5.2,
@@ -506,6 +637,7 @@ export function buildSpritesEngine(
             bayOffsetAngle: 0,
             wheelRadius: 2.4,
             bouncesLeft: 0,
+            bounceChainCount: 0,
             lastPadIndex: -1,
             targetPadIndex: -1,
             returnWaypointX: -5.2,
@@ -545,6 +677,7 @@ export function buildSpritesEngine(
             bayOffsetAngle: 0,
             wheelRadius: 2.4,
             bouncesLeft: 0,
+            bounceChainCount: 0,
             lastPadIndex: -1,
             targetPadIndex: -1,
             returnWaypointX: -5.2,
@@ -573,6 +706,7 @@ export function buildSpritesEngine(
           bayOffsetAngle: 0,
           wheelRadius: 2.4,
           bouncesLeft: 0,
+          bounceChainCount: 0,
           lastPadIndex: -1,
           targetPadIndex: -1,
           returnWaypointX: -5.2,
@@ -616,7 +750,14 @@ export function buildSpritesEngine(
     wheel.setSluiceLevel(sanctuaryLevels.sluice);
   }
   wheel.setOverdrive(bloomSkills.overdriveFlywheel);
-  env.syncVisualUpgrades(sanctuaryLevels, sanctuaryBlooms, bloomSkills);
+  wheel.setEverflow(bloomSkills.everflowLatch);
+  wheel.setBeaverDamLevel(restorations.beaverDam);
+  env.syncVisualUpgrades(
+    sanctuaryLevels,
+    sanctuaryBlooms,
+    bloomSkills,
+    restorations
+  );
 
   function refreshActiveCapAndPopulate(): void {
     const nextCap = computeActiveSpriteCap();
@@ -672,15 +813,17 @@ export function buildSpritesEngine(
 
   function getBloomsToGain(): number {
     const milestone = getBloomMilestone();
-    if (totalDewdropsEarned < milestone) return 0;
-    return Math.max(1, Math.floor(totalDewdropsEarned / milestone));
+    const ratio = totalDewdropsEarned / milestone;
+    if (ratio < 1) return 0;
+    return Math.max(1, Math.floor(1 + Math.log2(ratio) * 1.15));
   }
 
   function getDewdropMultiplier(): number {
-    const hearthMult = 1 + sanctuaryLevels.hearth * 0.35;
-    const bloomMult = 1 + sanctuaryBlooms * 0.5;
+    const hearthMult = 1 + sanctuaryLevels.hearth * HEARTH_DEW_BONUS_PER_LEVEL;
+    const bloomMult = 1 + sanctuaryBlooms * BLOOM_DEW_BONUS_PER_BLOOM;
     const milestoneMult = 1 + computeMilestoneBonusPct(unlockedMilestones);
-    return hearthMult * bloomMult * milestoneMult;
+    const relicMult = bloomSkills.sanctuaryRelic ? 2.25 : 1.0;
+    return hearthMult * bloomMult * milestoneMult * relicMult;
   }
 
   // Periodic Stream Canoe & Trail Wave Scheduler
@@ -700,7 +843,8 @@ export function buildSpritesEngine(
   let eventCursor = 0;
   let activeEventId: ClearingEventId | null = null;
   let eventRemainingSec = 0;
-  let nextEventAt = 38.0;
+  let activeEventDurationSec = 20;
+  let nextEventAt = 38.0 / (1 + restorations.mossShrine * 0.12);
   let monsoonNextCanoeAt = 0;
   let twilightNextBurstAt = 0;
 
@@ -755,6 +899,63 @@ export function buildSpritesEngine(
       }
     }
     return bestIdx;
+  }
+
+  function findNearestLotusPad(
+    x: number,
+    z: number,
+    excludeIndex: number
+  ): number {
+    let bestIdx = -1;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < env.lotusPads.length; i++) {
+      const pad = env.lotusPads[i];
+      if (!pad.enabled || i === excludeIndex) continue;
+      const dx = pad.position.x - x;
+      const dz = pad.position.z - z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx >= 0) return bestIdx;
+    for (let i = 0; i < env.lotusPads.length; i++) {
+      if (env.lotusPads[i].enabled) return i;
+    }
+    return 0;
+  }
+
+  function spawnOtterSplash(x: number, y: number, z: number): void {
+    const ring = otterRings[otterRingCursor % OTTER_RING_COUNT];
+    otterRingCursor++;
+    ring.x = x;
+    ring.y = Math.max(-0.08, y) + 0.04;
+    ring.z = z;
+    ring.life = 0;
+    ring.maxLife = 0.42;
+
+    for (let k = 0; k < 6; k++) {
+      const drop = otterDrops[otterDropCursor % OTTER_SPLASH_COUNT];
+      otterDropCursor++;
+      const theta = (k / 6) * Math.PI * 2 + Math.random() * 0.65;
+      const spd = 1.6 + Math.random() * 1.8;
+      drop.x = x + Math.cos(theta) * 0.14;
+      drop.y = Math.max(-0.05, y) + 0.08;
+      drop.z = z + Math.sin(theta) * 0.14;
+      drop.vx = Math.cos(theta) * spd;
+      drop.vy = 3.2 + Math.random() * 2.2;
+      drop.vz = Math.sin(theta) * spd;
+      drop.life = 0;
+      drop.maxLife = 0.36 + Math.random() * 0.16;
+      drop.size = 0.8 + Math.random() * 0.55;
+    }
+
+    const nowMs = performance.now();
+    if (nowMs - lastOtterSplashSoundAt >= 140) {
+      lastOtterSplashSoundAt = nowMs;
+      soundEngine.playPaddleSplash(0.65);
+    }
   }
 
   function launchParabolicToPad(
@@ -887,9 +1088,40 @@ export function buildSpritesEngine(
   const bayCounts = new Int32Array(WHEEL_PADDLE_COUNT);
   let lastDewPopupAt = 0;
   let lastBouncePopupAt = 0;
+  let lastAmberPopupAt = 0;
   let twinFeedAccum = 0;
   let twinQueueCursor = 0;
   let twinPoolCursor = 0;
+
+  function awardAmberSap(
+    baseAmount: number,
+    worldX: number,
+    worldY: number,
+    worldZ: number,
+    subtext?: string
+  ): void {
+    const nowMs = performance.now();
+    const relicMult = bloomSkills.sanctuaryRelic ? 2.25 : 1.0;
+    const twilightMult = activeEventId === 'twilight' ? 1.75 : 1.0;
+    const damSapMult = 1 + restorations.beaverDam * 0.15;
+    const gained = Math.max(
+      1,
+      Math.round(baseAmount * relicMult * twilightMult * damSapMult)
+    );
+    amberSap += gained;
+    totalAmberSapEarned += gained;
+    if (nowMs - lastAmberPopupAt >= 120) {
+      lastAmberPopupAt = nowMs;
+      onWorldPopup({
+        text: `+${gained} Amber Sap`,
+        subtext,
+        worldX,
+        worldY,
+        worldZ,
+        variant: 'amber',
+      });
+    }
+  }
 
   function fireOverchargeShockwave(): void {
     const bladeSpec = wheel.getBladeSpec();
@@ -921,6 +1153,7 @@ export function buildSpritesEngine(
         (a.variant === 'sprout' ? 3 : 2) +
         networkBonus +
         (petalFrenzyActive ? 1 : 0);
+      a.bounceChainCount = 0;
       a.lastPadIndex = -1;
       const staggerArc =
         (7.9 + (launchedCount % 6) * 0.24) *
@@ -940,6 +1173,7 @@ export function buildSpritesEngine(
         const dirZ = -Math.sin(worldAngle) * 0.75 + (launchedCount % 2 === 0 ? 0.55 : -0.55);
         const padIdx = pickBestLotusPad(a.x, a.z, dirX, dirZ, -1);
         a.bouncesLeft = 2 + networkBonus + (petalFrenzyActive ? 1 : 0);
+        a.bounceChainCount = 0;
         a.lastPadIndex = -1;
         launchParabolicToPad(a, padIdx, (8.0 + (launchedCount % 4) * 0.25) * bladeSpec.flingSpeedBoost);
         launchedCount++;
@@ -1004,9 +1238,12 @@ export function buildSpritesEngine(
       const picked = EVENT_CYCLE[eventCursor % EVENT_CYCLE.length];
       eventCursor++;
       const spec = CLEARING_EVENTS[picked];
+      const shrineFreqMult = 1 + restorations.mossShrine * 0.12;
+      const shrineDurMult = 1 + restorations.mossShrine * 0.2;
       activeEventId = picked;
-      eventRemainingSec = spec.durationSec;
-      nextEventAt = elapsed + 60 + Math.random() * 28;
+      activeEventDurationSec = spec.durationSec * shrineDurMult;
+      eventRemainingSec = activeEventDurationSec;
+      nextEventAt = elapsed + (60 + Math.random() * 28) / shrineFreqMult;
       soundEngine.playEventStart(picked);
 
       onWorldPopup({
@@ -1122,8 +1359,10 @@ export function buildSpritesEngine(
       }
     }
 
-    // Update Stream Canoes movement (boosted cleanly during Mossy Log Canoe Surge)
-    const canoeSpeedMult = canoeSurgeRemaining > 0 ? 1.72 : 1.0;
+    // Update Stream Canoes movement (boosted cleanly during Mossy Log Canoe Surge & Stone Bridge)
+    const bridgeSpeedMult = 1 + restorations.stoneBridge * 0.15;
+    const canoeSpeedMult =
+      (canoeSurgeRemaining > 0 ? 1.72 : 1.0) * bridgeSpeedMult;
     if (canoePhase !== 'idle') {
       const bob = Math.sin(elapsed * 3.2) * 0.04;
       const bob2 = Math.sin(elapsed * 3.2 + 1.4) * 0.04;
@@ -1178,7 +1417,8 @@ export function buildSpritesEngine(
     }
 
     const bladeSpec = wheel.getBladeSpec();
-    const walkSpeedBoost = 1 + sanctuaryLevels.path * 0.2;
+    const walkSpeedBoost =
+      (1 + sanctuaryLevels.path * 0.2) * (1 + restorations.stoneBridge * 0.15);
     const dewMult = getDewdropMultiplier();
     const wheelOmega = wheel.omega;
     const wheelSpeedAbs = Math.abs(wheelOmega);
@@ -1324,6 +1564,15 @@ export function buildSpritesEngine(
           worldZ: (Math.random() - 0.5) * 0.6,
           variant: 'dewdrop',
         });
+      }
+      if (a.variant === 'acorn' && sanctuaryLevels.hearth >= 3) {
+        awardAmberSap(
+          1,
+          worldX,
+          2.65,
+          (Math.random() - 0.5) * 0.6,
+          'Acorn Hearth Sap'
+        );
       }
       respawnOrPool(a);
     };
@@ -1581,6 +1830,7 @@ export function buildSpritesEngine(
                   ? 2
                   : 1) + networkBonusBounces;
           a.bouncesLeft = petalFrenzyActive ? Math.max(2, baseBounces) + 1 : baseBounces;
+          a.bounceChainCount = 0;
           a.lastPadIndex = -1;
           const arcBoost =
             (a.variant === 'sprout' ? 1.28 : a.variant === 'acorn' ? 0.86 : 1.0) *
@@ -1635,21 +1885,31 @@ export function buildSpritesEngine(
             const isSprout = a.variant === 'sprout';
             env.triggerLotusBounce(a.targetPadIndex, isSprout ? 1.45 : 1.25);
             onSpriteLanding?.(pad.position.x, pad.position.z);
+            a.bounceChainCount += 1;
             canopyCombo += isSprout ? 2 : 1;
             if (canopyCombo > bestBounceCombo) {
               bestBounceCombo = canopyCombo;
             }
-            canopyComboExpiresAt = nowMs + (petalFrenzyActive ? 4800 : 3600);
+            canopyComboExpiresAt =
+              nowMs +
+              (petalFrenzyActive ? 4800 : 3600) +
+              (bloomSkills.resonantChimes ? 1500 : 0);
             evaluateMilestones();
-            const comboFactor = isSprout ? canopyCombo * 2 : canopyCombo;
+            const resonantMult = bloomSkills.resonantChimes ? 2 : 1;
             const sunbeamBounceMult = activeEventId === 'sunbeam' ? 2 : 1;
+            const effectiveCombo = Math.min(20, canopyCombo);
+            const bounceScale = Math.min(
+              isSprout ? 2.1 : 1.35,
+              0.22 + effectiveCombo * 0.055
+            );
             const bonusDew = Math.max(
               1,
               Math.round(
-                Math.min(
-                  isSprout ? 18 : 10,
-                  comboFactor * 0.65 * bladeSpec.dewdropValue
-                ) *
+                bladeSpec.dewdropValue *
+                  0.26 *
+                  bounceScale *
+                  (isSprout ? 1.4 : 1.0) *
+                  resonantMult *
                   dewMult *
                   sunbeamBounceMult
               )
@@ -1693,7 +1953,26 @@ export function buildSpritesEngine(
                 (isSprout ? 1.22 : 1.0) *
                 tensionMult;
               launchParabolicToPad(a, nextPad, chainArc);
+            } else if (bloomSkills.otterHerders && Math.random() < 0.35) {
+              a.y = padTopY;
+              spawnOtterSplash(a.x, padTopY, a.z);
+              a.bouncesLeft = 1;
+              a.lastPadIndex = a.targetPadIndex;
+              const otterPad = findNearestLotusPad(a.x, a.z, a.targetPadIndex);
+              const otterArc =
+                (6.2 + Math.random() * 1.4) * (isSprout ? 1.15 : 1.0);
+              launchParabolicToPad(a, otterPad, otterArc);
             } else {
+              if (a.bounceChainCount >= 3) {
+                awardAmberSap(
+                  1,
+                  pad.position.x,
+                  pad.position.y + 2.05,
+                  pad.position.z,
+                  `${a.bounceChainCount}-Hit Chain`
+                );
+              }
+              a.bounceChainCount = 0;
               a.y = padTopY;
               a.vy = isSprout ? 5.6 : 4.6;
               const toQueueX = -5.4 - a.x;
@@ -1716,15 +1995,36 @@ export function buildSpritesEngine(
         const gY = groundHeightAt(a.x, a.z);
         if (a.state === 'flung' && a.vy < 0 && a.y <= gY) {
           a.y = gY;
-          a.vy = 0;
-          a.state = 'returning';
           onSpriteLanding?.(a.x, a.z);
-          a.returnWaypointX =
-            bloomSkills.acornMagnet && a.variant === 'acorn' ? -4.2 : -5.2;
-          a.returnWaypointZ =
-            bloomSkills.acornMagnet && a.variant === 'acorn'
-              ? 0
-              : 0.6 + (Math.random() - 0.5) * 1.2;
+          if (bloomSkills.otterHerders && Math.random() < 0.35) {
+            spawnOtterSplash(a.x, gY, a.z);
+            a.bouncesLeft = 1;
+            a.lastPadIndex = -1;
+            const otterPad = findNearestLotusPad(a.x, a.z, -1);
+            const otterArc =
+              (6.2 + Math.random() * 1.4) *
+              (a.variant === 'sprout' ? 1.15 : 1.0);
+            launchParabolicToPad(a, otterPad, otterArc);
+          } else {
+            if (a.bounceChainCount >= 3) {
+              awardAmberSap(
+                1,
+                a.x,
+                gY + 1.85,
+                a.z,
+                `${a.bounceChainCount}-Hit Chain`
+              );
+            }
+            a.bounceChainCount = 0;
+            a.vy = 0;
+            a.state = 'returning';
+            a.returnWaypointX =
+              bloomSkills.acornMagnet && a.variant === 'acorn' ? -4.2 : -5.2;
+            a.returnWaypointZ =
+              bloomSkills.acornMagnet && a.variant === 'acorn'
+                ? 0
+                : 0.6 + (Math.random() - 0.5) * 1.2;
+          }
         }
       } else if (a.state === 'returning') {
         const gY = groundHeightAt(a.x, a.z);
@@ -1820,6 +2120,46 @@ export function buildSpritesEngine(
       }
     }
 
+    for (let i = 0; i < OTTER_SPLASH_COUNT; i++) {
+      const drop = otterDrops[i];
+      if (drop.life < drop.maxLife) {
+        drop.life += dt;
+        drop.x += drop.vx * dt;
+        drop.y += drop.vy * dt;
+        drop.z += drop.vz * dt;
+        drop.vy -= 14.5 * dt;
+        if (!skipVisualSync) {
+          const p = drop.life / drop.maxLife;
+          const s = Math.max(0.01, (1 - p) * drop.size);
+          posVec.set(drop.x, drop.y, drop.z);
+          quat.identity();
+          scaleVec.setScalar(s);
+          dummyMat.compose(posVec, quat, scaleVec);
+          otterDropInst.setMatrixAt(i, dummyMat);
+        }
+      } else if (!skipVisualSync) {
+        otterDropInst.setMatrixAt(i, pooledHiddenMat);
+      }
+    }
+
+    for (let i = 0; i < OTTER_RING_COUNT; i++) {
+      const ring = otterRings[i];
+      if (ring.life < ring.maxLife) {
+        ring.life += dt;
+        if (!skipVisualSync) {
+          const p = ring.life / ring.maxLife;
+          const s = 0.6 + p * 2.1;
+          posVec.set(ring.x, ring.y, ring.z);
+          quat.identity();
+          scaleVec.set(s, 1, s);
+          dummyMat.compose(posVec, quat, scaleVec);
+          otterRingInst.setMatrixAt(i, dummyMat);
+        }
+      } else if (!skipVisualSync) {
+        otterRingInst.setMatrixAt(i, pooledHiddenMat);
+      }
+    }
+
     if (!skipVisualSync) {
       bodyInst.instanceMatrix.needsUpdate = true;
       bodyOutlineInst.instanceMatrix.needsUpdate = true;
@@ -1830,6 +2170,8 @@ export function buildSpritesEngine(
       sproutCapInst.instanceMatrix.needsUpdate = true;
       sproutCapOutlineInst.instanceMatrix.needsUpdate = true;
       shadowInst.instanceMatrix.needsUpdate = true;
+      otterDropInst.instanceMatrix.needsUpdate = true;
+      otterRingInst.instanceMatrix.needsUpdate = true;
     }
   };
 
@@ -1837,16 +2179,19 @@ export function buildSpritesEngine(
     update,
     getActiveEventId: () => activeEventId,
     isPetalFrenzyActive: () => petalFrenzyRemaining > 0,
+    getSurpriseSpawnMult: () => 1 + restorations.redwoodLookout * 0.15,
     triggerGoldenLotusTap: (worldX: number, worldY: number, worldZ: number) => {
       const bladeSpec = wheel.getBladeSpec();
       const dewMult = getDewdropMultiplier();
+      const lookoutRewardMult = 1 + restorations.redwoodLookout * 0.25;
       const burstDew = Math.max(
         15,
         Math.round(
           20 *
             bladeSpec.dewdropValue *
             dewMult *
-            (1 + sanctuaryLevels.arrival * 0.18)
+            (1 + sanctuaryLevels.arrival * 0.18) *
+            lookoutRewardMult
         )
       );
       dewdrops += burstDew;
@@ -1870,9 +2215,10 @@ export function buildSpritesEngine(
     triggerMossyLogTap: (worldX: number, worldY: number, worldZ: number) => {
       const bladeSpec = wheel.getBladeSpec();
       const dewMult = getDewdropMultiplier();
+      const lookoutRewardMult = 1 + restorations.redwoodLookout * 0.25;
       const bonusDew = Math.max(
         5,
-        Math.round(8 * bladeSpec.dewdropValue * dewMult)
+        Math.round(8 * bladeSpec.dewdropValue * dewMult * lookoutRewardMult)
       );
       dewdrops += bonusDew;
       totalDewdropsEarned += bonusDew;
@@ -1894,6 +2240,12 @@ export function buildSpritesEngine(
     spendDewdrops: (amount: number) => {
       if (dewdrops < amount) return false;
       dewdrops -= amount;
+      return true;
+    },
+    spendResources: (dewdropCost: number, amberSapCost = 0) => {
+      if (dewdrops < dewdropCost || amberSap < amberSapCost) return false;
+      dewdrops -= dewdropCost;
+      amberSap -= amberSapCost;
       return true;
     },
     unlockAutoStream: () => {
@@ -1924,13 +2276,20 @@ export function buildSpritesEngine(
       const currentLevel = sanctuaryLevels[key];
       if (currentLevel >= spec.maxLevel) return false;
       const cost = spec.costs[currentLevel];
-      if (dewdrops < cost) return false;
+      const sapCost = spec.amberSapCosts?.[currentLevel] ?? 0;
+      if (dewdrops < cost || amberSap < sapCost) return false;
       dewdrops -= cost;
+      amberSap -= sapCost;
       sanctuaryLevels[key] = currentLevel + 1;
       if (key === 'sluice') {
         wheel.setSluiceLevel(sanctuaryLevels.sluice);
       }
-      env.syncVisualUpgrades(sanctuaryLevels, sanctuaryBlooms, bloomSkills);
+      env.syncVisualUpgrades(
+        sanctuaryLevels,
+        sanctuaryBlooms,
+        bloomSkills,
+        restorations
+      );
       refreshActiveCapAndPopulate();
       evaluateMilestones();
       onMilestoneOrSave?.();
@@ -1943,8 +2302,39 @@ export function buildSpritesEngine(
       availableBlooms -= spec.cost;
       bloomSkills[key] = true;
       wheel.setOverdrive(bloomSkills.overdriveFlywheel);
-      env.syncVisualUpgrades(sanctuaryLevels, sanctuaryBlooms, bloomSkills);
+      wheel.setEverflow(bloomSkills.everflowLatch);
+      env.syncVisualUpgrades(
+        sanctuaryLevels,
+        sanctuaryBlooms,
+        bloomSkills,
+        restorations
+      );
       refreshActiveCapAndPopulate();
+      onMilestoneOrSave?.();
+      return true;
+    },
+    restoreLandmark: (key: RestorationKey) => {
+      const spec = RESTORATIONS[key];
+      const currentStage = restorations[key];
+      if (currentStage >= spec.maxStage) return false;
+      const dewCost = spec.dewdropCosts[currentStage];
+      const sapCost = spec.amberSapCosts[currentStage];
+      if (dewdrops < dewCost || amberSap < sapCost) return false;
+      dewdrops -= dewCost;
+      amberSap -= sapCost;
+      restorations[key] = currentStage + 1;
+      if (key === 'beaverDam') {
+        wheel.setBeaverDamLevel(restorations.beaverDam);
+      } else if (key === 'mossShrine' && activeEventId === null) {
+        const maxWait = 88 / (1 + restorations.mossShrine * 0.12);
+        nextEventAt = Math.min(nextEventAt, lastElapsed + maxWait);
+      }
+      env.syncVisualUpgrades(
+        sanctuaryLevels,
+        sanctuaryBlooms,
+        bloomSkills,
+        restorations
+      );
       onMilestoneOrSave?.();
       return true;
     },
@@ -1956,8 +2346,9 @@ export function buildSpritesEngine(
       spritesAdmitted = 0;
       dewdrops = 0;
       totalDewdropsEarned = 0;
+      amberSap = 0;
       canopyCombo = 0;
-      autoStreamUnlocked = false;
+      autoStreamUnlocked = bloomSkills.everflowLatch;
       petalFrenzyRemaining = 0;
       canoeSurgeRemaining = 0;
       overchargeSec = 0;
@@ -1965,7 +2356,7 @@ export function buildSpritesEngine(
       lastOverchargeStep = 0;
       waveCount = 0;
       nextWaveAt = lastElapsed + 7.5;
-      nextEventAt = lastElapsed + 38.0;
+      nextEventAt = lastElapsed + 38.0 / (1 + restorations.mossShrine * 0.12);
       activeWaveLabel = null;
       sanctuaryLevels.arrival = 0;
       sanctuaryLevels.path = 0;
@@ -1974,10 +2365,21 @@ export function buildSpritesEngine(
       canoePhase = 'idle';
       env.canoeGroup.visible = false;
       env.canoeGroup2.visible = false;
-      wheel.resetToTier1();
+      const startTier: BladeTier = bloomSkills.sanctuaryRelic ? 2 : 1;
+      wheel.resetToTier1(startTier, bloomSkills.everflowLatch);
       wheel.setOverdrive(bloomSkills.overdriveFlywheel);
+      wheel.setEverflow(bloomSkills.everflowLatch);
+      wheel.setBeaverDamLevel(restorations.beaverDam);
+      if (bloomSkills.everflowLatch) {
+        wheel.setAutoSpin(true);
+      }
       wheel.setOverchargeVisual(0);
-      env.syncVisualUpgrades(sanctuaryLevels, sanctuaryBlooms, bloomSkills);
+      env.syncVisualUpgrades(
+        sanctuaryLevels,
+        sanctuaryBlooms,
+        bloomSkills,
+        restorations
+      );
       initAgentPositions();
       refreshActiveCapAndPopulate();
       evaluateMilestones();
@@ -1996,6 +2398,8 @@ export function buildSpritesEngine(
       totalAdmissions = 0;
       dewdrops = 0;
       totalDewdropsEarned = 0;
+      amberSap = 0;
+      totalAmberSapEarned = 0;
       canopyCombo = 0;
       bestBounceCombo = 0;
       sanctuaryBlooms = 0;
@@ -2005,6 +2409,14 @@ export function buildSpritesEngine(
       bloomSkills.lilyNetwork = false;
       bloomSkills.acornMagnet = false;
       bloomSkills.overdriveFlywheel = false;
+      bloomSkills.resonantChimes = false;
+      bloomSkills.otterHerders = false;
+      bloomSkills.everflowLatch = false;
+      bloomSkills.sanctuaryRelic = false;
+      restorations.stoneBridge = 0;
+      restorations.mossShrine = 0;
+      restorations.redwoodLookout = 0;
+      restorations.beaverDam = 0;
       unlockedMilestones.length = 0;
       sanctuaryLevels.arrival = 0;
       sanctuaryLevels.path = 0;
@@ -2013,6 +2425,7 @@ export function buildSpritesEngine(
       canoePhase = 'idle';
       activeEventId = null;
       eventRemainingSec = 0;
+      activeEventDurationSec = 20;
       petalFrenzyRemaining = 0;
       canoeSurgeRemaining = 0;
       overchargeSec = 0;
@@ -2024,10 +2437,17 @@ export function buildSpritesEngine(
       activeWaveLabel = null;
       env.canoeGroup.visible = false;
       env.canoeGroup2.visible = false;
-      wheel.resetToTier1();
+      wheel.resetToTier1(1, false);
       wheel.setOverdrive(false);
+      wheel.setEverflow(false);
+      wheel.setBeaverDamLevel(0);
       wheel.setOverchargeVisual(0);
-      env.syncVisualUpgrades(sanctuaryLevels, sanctuaryBlooms, bloomSkills);
+      env.syncVisualUpgrades(
+        sanctuaryLevels,
+        sanctuaryBlooms,
+        bloomSkills,
+        restorations
+      );
       initAgentPositions();
       activeSpriteCap = computeActiveSpriteCap();
       applyInstancedCounts(activeSpriteCap);
@@ -2037,6 +2457,8 @@ export function buildSpritesEngine(
       totalAdmissions,
       dewdrops,
       totalDewdropsEarned,
+      amberSap,
+      totalAmberSapEarned,
       canopyCombo,
       bestBounceCombo,
       canopyComboExpiresAt,
@@ -2045,6 +2467,7 @@ export function buildSpritesEngine(
         activeEventId !== null
           ? {
               ...CLEARING_EVENTS[activeEventId],
+              durationSec: activeEventDurationSec,
               remainingSec: eventRemainingSec,
             }
           : null,
@@ -2052,6 +2475,7 @@ export function buildSpritesEngine(
       sanctuaryBlooms,
       availableBlooms,
       bloomSkills: { ...bloomSkills },
+      restorations: { ...restorations },
       bloomMilestone: getBloomMilestone(),
       bloomsToGain: getBloomsToGain(),
       dewdropMultiplier: getDewdropMultiplier(),

@@ -10,6 +10,7 @@ import {
 import {
   BloomSkillsState,
   ClearingEventId,
+  RestorationKey,
   SanctuaryLevels,
 } from './types';
 
@@ -59,7 +60,8 @@ export interface EnvironmentContext {
   syncVisualUpgrades: (
     levels: SanctuaryLevels,
     blooms: number,
-    bloomSkills?: BloomSkillsState
+    bloomSkills?: BloomSkillsState,
+    restorations?: Record<RestorationKey, number>
   ) => void;
   update: (
     dt: number,
@@ -86,31 +88,35 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
   const stoneMat = createToonMaterial(PALETTE.stone);
   const stoneWarmMat = createToonMaterial(PALETTE.stoneWarm);
 
+  // Match turf tile density cleanly across expanded 68x88 bank slabs
+  mossTex.repeat.set(12, 14);
+
   // Stream bed underneath water (main straight channel + wide valley floor downstream)
   const streamBed = new THREE.Mesh(
-    new THREE.BoxGeometry(6.8, 0.5, 72),
+    new THREE.BoxGeometry(6.8, 0.5, 92),
     createToonMaterial(0x285f7a)
   );
-  streamBed.position.set(0, -0.78, -14);
+  streamBed.position.set(0, -0.78, -24);
   streamBed.receiveShadow = true;
   envGroup.add(streamBed);
 
   const downstreamValleyBed = new THREE.Mesh(
-    new THREE.BoxGeometry(36, 0.5, 34),
+    new THREE.BoxGeometry(74, 0.5, 60),
     createToonMaterial(0x285f7a)
   );
-  downstreamValleyBed.position.set(6, -0.78, 35);
+  downstreamValleyBed.position.set(12, -0.78, 45);
   downstreamValleyBed.receiveShadow = true;
   envGroup.add(downstreamValleyBed);
 
-  // Left bank (-X) and Right bank (+X) ending cleanly where downstream valley bends (+Z = 20)
-  const bankWidth = 38;
-  const straightBankLen = 70;
+  // Left bank (-X) and Right bank (+X) ending cleanly at z = 19.5 where downstream valley begins
+  const bankWidth = 68;
+  const straightBankLen = 88;
+  const straightBankCenterZ = 19.5 - straightBankLen / 2; // spans z: [-68.5, +19.5]
   const leftBank = new THREE.Mesh(
     new THREE.BoxGeometry(bankWidth, 0.8, straightBankLen),
     groundMat
   );
-  leftBank.position.set(-2.65 - bankWidth / 2, -0.4, -15);
+  leftBank.position.set(-2.65 - bankWidth / 2, -0.4, straightBankCenterZ);
   leftBank.receiveShadow = true;
   envGroup.add(leftBank);
 
@@ -118,13 +124,13 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     new THREE.BoxGeometry(bankWidth, 0.8, straightBankLen),
     groundMat
   );
-  rightBank.position.set(2.65 + bankWidth / 2, -0.4, -15);
+  rightBank.position.set(2.65 + bankWidth / 2, -0.4, straightBankCenterZ);
   rightBank.receiveShadow = true;
   envGroup.add(rightBank);
 
   // Stream bank retaining stones (organic cel-shaded curbing along x = ±2.65)
   const curbStoneGeo = new THREE.DodecahedronGeometry(0.65, 0);
-  for (let z = -34; z <= 19.5; z += 1.55) {
+  for (let z = -34; z <= 18.8; z += 1.55) {
     // Leave clean opening around wheel sluice (-3.6 to +3.6)
     if (Math.abs(z) < 3.6) continue;
     for (const side of [-1, 1]) {
@@ -146,7 +152,7 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
 
   // Crystal-clear turquoise stream water plane (upstream cascade to valley bend transition)
   const waterTexture = createWaterTexture();
-  waterTexture.repeat.set(1, 7);
+  waterTexture.repeat.set(1, 9);
   const waterMat = new THREE.MeshToonMaterial({
     color: 0xffffff,
     map: waterTexture,
@@ -154,9 +160,9 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     transparent: true,
     opacity: 0.9,
   });
-  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 72), waterMat);
+  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 92), waterMat);
   waterMesh.rotation.x = -Math.PI / 2;
-  waterMesh.position.set(0, -0.16, -14);
+  waterMesh.position.set(0, -0.16, -24);
   waterMesh.receiveShadow = true;
   envGroup.add(waterMesh);
 
@@ -278,13 +284,16 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     });
   }
 
-  // --- Downstream Curved Valley Bend (z = +20 to +46 curving smoothly toward +X) ---
+  // --- Downstream Curved Valley Bend (z = +19.5 to +56 curving smoothly toward +X) ---
+  // Starts straight along +Z at z=19.5 so tangent is exact (0,0,1) matching straight banks seamlessly
   const downstreamBendCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, -0.155, 19.5),
-    new THREE.Vector3(0.45, -0.155, 25.5),
-    new THREE.Vector3(2.45, -0.155, 31.8),
-    new THREE.Vector3(6.2, -0.155, 37.8),
-    new THREE.Vector3(11.5, -0.155, 43.5),
+    new THREE.Vector3(0, -0.155, 22.0),
+    new THREE.Vector3(1.1, -0.155, 27.5),
+    new THREE.Vector3(3.8, -0.155, 33.8),
+    new THREE.Vector3(8.2, -0.155, 40.5),
+    new THREE.Vector3(14.5, -0.155, 48.0),
+    new THREE.Vector3(22.5, -0.155, 56.0),
   ]);
 
   const buildWaterRibbonGeometry = (
@@ -325,13 +334,13 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
   };
 
   const downstreamBendWater = new THREE.Mesh(
-    buildWaterRibbonGeometry(downstreamBendCurve, 2.85, 22),
+    buildWaterRibbonGeometry(downstreamBendCurve, 2.85, 28),
     waterMat
   );
   downstreamBendWater.receiveShadow = true;
   envGroup.add(downstreamBendWater);
 
-  // Curved flanking grassy bank terraces alongside the downstream bend (y top = 0.0)
+  // Curved flanking grassy bank terraces alongside the downstream bend (y top = 0.0) + vertical bank wall skirt
   const buildBendBankGeometry = (
     sideSign: -1 | 1,
     innerOffset: number,
@@ -345,20 +354,32 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     const indices: number[] = [];
     const tang = new THREE.Vector3();
     for (let i = 0; i < pts.length; i++) {
-      downstreamBendCurve.getTangent(i / segments, tang);
+      const frac = i / segments;
+      downstreamBendCurve.getTangent(frac, tang);
       const nx = -tang.z;
       const nz = tang.x;
       const nLen = Math.hypot(nx, nz) || 1;
       const ux = (nx / nLen) * sideSign;
       const uz = (nz / nLen) * sideSign;
-      const ix = pts[i].x + ux * innerOffset;
-      const iz = pts[i].z + uz * innerOffset;
+      // Smoothly carve a shallow mouth recess on the left bank (z ~ 19.8..23.2) for the side brook confluence
+      const mouthCarve =
+        sideSign === 1 && frac > 0.005 && frac < 0.12
+          ? Math.sin(((frac - 0.005) / 0.115) * Math.PI) * 1.55
+          : 0;
+      const curInner = innerOffset + mouthCarve;
+      const ix = pts[i].x + ux * curInner;
+      const iz = pts[i].z + uz * curInner;
       const ox = pts[i].x + ux * (innerOffset + outerWidth);
       const oz = pts[i].z + uz * (innerOffset + outerWidth);
       positions.push(ix, 0, iz);
       positions.push(ox, 0, oz);
       normals.push(0, 1, 0, 0, 1, 0);
-      uvs.push(ix * 0.022, iz * 0.016, ox * 0.022, oz * 0.016);
+      uvs.push(
+        (ix + 70.65) / bankWidth,
+        (19.5 - iz) / straightBankLen,
+        (ox + 70.65) / bankWidth,
+        (19.5 - oz) / straightBankLen
+      );
       if (i < pts.length - 1) {
         const base = i * 2;
         if (sideSign === 1) {
@@ -376,33 +397,92 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     return geo;
   };
 
+  const buildBendWallGeometry = (
+    sideSign: -1 | 1,
+    innerOffset: number,
+    segments: number
+  ): THREE.BufferGeometry => {
+    const pts = downstreamBendCurve.getSpacedPoints(segments);
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const indices: number[] = [];
+    const tang = new THREE.Vector3();
+    for (let i = 0; i < pts.length; i++) {
+      const frac = i / segments;
+      downstreamBendCurve.getTangent(frac, tang);
+      const nx = -tang.z;
+      const nz = tang.x;
+      const nLen = Math.hypot(nx, nz) || 1;
+      const ux = (nx / nLen) * sideSign;
+      const uz = (nz / nLen) * sideSign;
+      const mouthCarve =
+        sideSign === 1 && frac > 0.005 && frac < 0.12
+          ? Math.sin(((frac - 0.005) / 0.115) * Math.PI) * 1.55
+          : 0;
+      const curInner = innerOffset + mouthCarve;
+      const ix = pts[i].x + ux * curInner;
+      const iz = pts[i].z + uz * curInner;
+      positions.push(ix, 0, iz);
+      positions.push(ix, -0.78, iz);
+      normals.push(-ux, 0, -uz, -ux, 0, -uz);
+      if (i < pts.length - 1) {
+        const base = i * 2;
+        if (sideSign === 1) {
+          indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+        } else {
+          indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setIndex(indices);
+    return geo;
+  };
+
   const downstreamLeftBank = new THREE.Mesh(
-    buildBendBankGeometry(1, 2.75, 34, 22),
+    buildBendBankGeometry(1, 2.65, 64, 28),
     groundMat
   );
   downstreamLeftBank.receiveShadow = true;
   envGroup.add(downstreamLeftBank);
 
   const downstreamRightBank = new THREE.Mesh(
-    buildBendBankGeometry(-1, 2.75, 34, 22),
+    buildBendBankGeometry(-1, 2.65, 64, 28),
     groundMat
   );
   downstreamRightBank.receiveShadow = true;
   envGroup.add(downstreamRightBank);
 
+  const downstreamWallMat = createToonMaterial(0x3a5a38);
+  const downstreamLeftWall = new THREE.Mesh(
+    buildBendWallGeometry(1, 2.65, 28),
+    downstreamWallMat
+  );
+  envGroup.add(downstreamLeftWall);
+  const downstreamRightWall = new THREE.Mesh(
+    buildBendWallGeometry(-1, 2.65, 28),
+    downstreamWallMat
+  );
+  envGroup.add(downstreamRightWall);
+
   // Curved mossy boulders & valley bend framing stones
-  for (let b = 0; b <= 10; b++) {
-    const t = b / 10;
+  for (let b = 0; b <= 14; b++) {
+    const t = b / 14;
     const pt = downstreamBendCurve.getPoint(t);
     const tang = downstreamBendCurve.getTangent(t);
     const nx = -tang.z;
     const nz = tang.x;
     for (const side of [-1, 1]) {
+      // Leave clean opening around side-brook confluence on left bank (t < 0.14, side === 1)
+      if (side === -1 && b === 0) continue;
+      if (side === 1 && t < 0.14) continue;
       const rock = new THREE.Mesh(
         curbStoneGeo,
         b % 2 === 0 ? stoneMat : stoneWarmMat
       );
-      const offset = 3.15 + (b % 3) * 0.25;
+      const offset = 3.05 + (b % 3) * 0.25;
       rock.position.set(
         pt.x + nx * side * offset,
         0.04,
@@ -418,18 +498,38 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     }
   }
 
-  // --- Continuous Winding Side Brook on Left Bank (Mossy Springhead -> Under Footbridge -> Main Stream Confluence) ---
+  // --- Continuous Winding Side Brook on Left Bank (Mossy Springhead -> Under Footbridge -> Spillway Confluence) ---
   const sideBrookCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-12.2, 0.015, -7.8),
-    new THREE.Vector3(-11.0, 0.015, -3.2),
-    new THREE.Vector3(-9.7, 0.015, 1.2),
-    new THREE.Vector3(-8.8, 0.015, 4.3),
-    new THREE.Vector3(-8.1, 0.015, 8.6),
-    new THREE.Vector3(-6.8, 0.015, 13.6),
-    new THREE.Vector3(-4.0, 0.015, 17.8),
-    new THREE.Vector3(-2.65, 0.0, 19.4),
-    new THREE.Vector3(-1.3, -0.145, 21.0),
+    new THREE.Vector3(-12.2, 0.032, -7.8),
+    new THREE.Vector3(-11.0, 0.032, -3.2),
+    new THREE.Vector3(-9.7, 0.032, 1.2),
+    new THREE.Vector3(-8.8, 0.032, 4.3),
+    new THREE.Vector3(-8.1, 0.032, 8.6),
+    new THREE.Vector3(-6.8, 0.032, 13.6),
+    new THREE.Vector3(-4.4, 0.032, 17.5),
+    new THREE.Vector3(-3.3, 0.022, 19.6),
+    new THREE.Vector3(-2.3, -0.055, 21.0),
+    new THREE.Vector3(-0.9, -0.145, 22.4),
   ]);
+
+  const sideBrookBedCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-12.2, 0.012, -7.8),
+    new THREE.Vector3(-11.0, 0.012, -3.2),
+    new THREE.Vector3(-9.7, 0.012, 1.2),
+    new THREE.Vector3(-8.8, 0.012, 4.3),
+    new THREE.Vector3(-8.1, 0.012, 8.6),
+    new THREE.Vector3(-6.8, 0.012, 13.6),
+    new THREE.Vector3(-4.4, 0.012, 17.5),
+    new THREE.Vector3(-3.3, -0.015, 19.6),
+    new THREE.Vector3(-2.3, -0.11, 21.0),
+    new THREE.Vector3(-0.9, -0.21, 22.4),
+  ]);
+  const sideBrookBed = new THREE.Mesh(
+    buildWaterRibbonGeometry(sideBrookBedCurve, 1.18, 34),
+    createToonMaterial(0x285f7a)
+  );
+  sideBrookBed.receiveShadow = true;
+  envGroup.add(sideBrookBed);
 
   const sideBrookTexture = createWaterTexture();
   sideBrookTexture.repeat.set(1, 1.2);
@@ -438,10 +538,10 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     map: sideBrookTexture,
     gradientMap: waterMat.gradientMap,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.9,
   });
   const sideBrook = new THREE.Mesh(
-    buildWaterRibbonGeometry(sideBrookCurve, 1.08, 32),
+    buildWaterRibbonGeometry(sideBrookCurve, 1.06, 34),
     sideBrookMat
   );
   sideBrook.receiveShadow = true;
@@ -453,6 +553,10 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     { x: -11.4, z: -8.7, s: 1.05, y: 0.32 },
     { x: -13.4, z: -7.5, s: 0.95, y: 0.28 },
     { x: -12.3, z: -8.1, s: 0.75, y: 0.62 },
+    // Spillway stones framing the confluence mouth at (-3.6..-2.4, 19.5..21.2)
+    { x: -4.2, z: 19.9, s: 0.95, y: 0.08 },
+    { x: -3.5, z: 21.6, s: 1.05, y: 0.04 },
+    { x: -2.4, z: 18.6, s: 0.82, y: 0.06 },
   ];
   springRocks.forEach((sr, idx) => {
     const r = new THREE.Mesh(
@@ -468,10 +572,10 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     envGroup.add(r);
   });
 
-  for (let i = 1; i <= 14; i++) {
-    const t = i / 15;
-    // Leave footbridge clearance around t ~ 0.38..0.48
-    if (t > 0.36 && t < 0.5) continue;
+  for (let i = 1; i <= 15; i++) {
+    const t = i / 16;
+    // Leave footbridge clearance around t ~ 0.34..0.48
+    if (t > 0.34 && t < 0.48) continue;
     const pt = sideBrookCurve.getPoint(t);
     const tang = sideBrookCurve.getTangent(t);
     const nx = -tang.z;
@@ -483,9 +587,9 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     );
     const sc = 0.45 + (i % 3) * 0.16;
     edgeRock.position.set(
-      pt.x + nx * side * 1.22,
-      Math.max(-0.08, pt.y - 0.02),
-      pt.z + nz * side * 1.22
+      pt.x + nx * side * 1.24,
+      Math.max(-0.08, pt.y - 0.01),
+      pt.z + nz * side * 1.24
     );
     edgeRock.scale.set(sc * 1.2, sc * 0.55, sc);
     edgeRock.rotation.y = i * 0.75;
@@ -505,7 +609,13 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     depthWrite: false,
   });
 
-  const ringSpots = [
+  const ringSpots: Array<{
+    x: number;
+    z: number;
+    scale: number;
+    speed: number;
+    y?: number;
+  }> = [
     { x: 0, z: 0, scale: 3.4, speed: 0.55 },
     { x: 0, z: 0, scale: 2.2, speed: 0.72 },
     { x: -1.1, z: 4.5, scale: 0.9, speed: 0.8 },
@@ -516,12 +626,13 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     { x: -0.3, z: -27.8, scale: 2.0, speed: 0.95 },
     { x: 0.9, z: 16.0, scale: 1.05, speed: 0.65 },
     { x: -1.3, z: 21.8, scale: 1.1, speed: 0.72 },
-    { x: -11.9, z: -7.2, scale: 0.75, speed: 0.85 },
+    { x: -2.5, z: 20.4, scale: 0.85, speed: 0.88, y: -0.02 },
+    { x: -11.9, z: -7.2, scale: 0.75, speed: 0.85, y: 0.045 },
   ];
   ringSpots.forEach((spot, idx) => {
     const ring = new THREE.Mesh(foamGeo, foamMat.clone());
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(spot.x, spot.x < -5 ? 0.03 : -0.135, spot.z);
+    ring.position.set(spot.x, spot.y ?? -0.135, spot.z);
     envGroup.add(ring);
     foamRings.push({
       mesh: ring,
@@ -537,11 +648,11 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
   const pathPoints = [
     new THREE.Vector3(-13.8, 0.02, 7.6),
     new THREE.Vector3(-12.3, 0.02, 6.7),
-    new THREE.Vector3(-10.8, 0.02, 5.8),
-    // Footbridge spans -10.2 to -7.4 around z=4.6..3.2
-    new THREE.Vector3(-6.8, 0.02, 2.5),
-    new THREE.Vector3(-5.6, 0.02, 1.5),
-    new THREE.Vector3(-4.6, 0.02, 0.6),
+    new THREE.Vector3(-10.75, 0.02, 5.65),
+    // Footbridge spans -10.1 to -7.5 around z=5.15..3.45
+    new THREE.Vector3(-6.95, 0.02, 2.95),
+    new THREE.Vector3(-5.85, 0.02, 1.75),
+    new THREE.Vector3(-5.85, 0.02, 0.55),
   ];
 
   const flagstoneGeo = new THREE.CylinderGeometry(0.62, 0.7, 0.09, 7);
@@ -561,7 +672,7 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
   // Arched Wooden Footbridge spanning the side-brook at (-8.8, 0, 4.3)
   const bridgeGroup = new THREE.Group();
   bridgeGroup.position.set(-8.8, 0.0, 4.3);
-  bridgeGroup.rotation.y = 0.58; // aligned from (-10.4, 5.4) toward (-7.2, 3.2)
+  bridgeGroup.rotation.y = 0.58; // aligned from (-10.1, 5.15) toward (-7.5, 3.45)
   envGroup.add(bridgeGroup);
 
   const plankCount = 9;
@@ -580,6 +691,17 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     plank.receiveShadow = true;
     addInkOutline(plank, 1.07);
     bridgeGroup.add(plank);
+  }
+
+  // Low timber approach ramps at both ends of the footbridge for smooth ground transition
+  const rampGeo = new THREE.BoxGeometry(0.42, 0.07, 1.48);
+  for (const endSign of [-1, 1]) {
+    const ramp = new THREE.Mesh(rampGeo, cedarDarkMat);
+    ramp.position.set(endSign * 1.76, 0.04, 0);
+    ramp.rotation.z = -endSign * 0.22;
+    ramp.receiveShadow = true;
+    addInkOutline(ramp, 1.06);
+    bridgeGroup.add(ramp);
   }
 
   // Bridge posts & curved handrails
@@ -609,7 +731,7 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     bridgeGroup.add(rail);
   }
 
-  // 4. Entry Dock (-X bank edge at x = -4.2, z = 0)
+  // 4. Entry Dock (-X bank edge at x = -4.35, z = 0)
   const dockGroup = new THREE.Group();
   dockGroup.position.set(-4.35, 0.0, 0);
   envGroup.add(dockGroup);
@@ -623,6 +745,17 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
   dockDeck.castShadow = true;
   addInkOutline(dockDeck, 1.04);
   dockGroup.add(dockDeck);
+
+  // Subtle cedar approach ramp along the west edge of the dock
+  const dockRamp = new THREE.Mesh(
+    new THREE.BoxGeometry(0.45, 0.08, 2.75),
+    cedarDarkMat
+  );
+  dockRamp.position.set(-1.26, 0.06, 0);
+  dockRamp.rotation.z = 0.24;
+  dockRamp.receiveShadow = true;
+  addInkOutline(dockRamp, 1.05);
+  dockGroup.add(dockRamp);
 
   // Dock bollards & lantern post
   for (const zPos of [-1.3, 1.3]) {
@@ -1542,10 +1675,541 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
 
   let twinWheelAngle = 0;
 
+  // 6d. Multi-Stage Clearing Restoration Landmarks (4 Distinct Clearing Edges)
+  type LandmarkStageGroups = [THREE.Group, THREE.Group, THREE.Group, THREE.Group];
+  const restorationRoots: Record<RestorationKey, THREE.Group> = {
+    stoneBridge: new THREE.Group(),
+    mossShrine: new THREE.Group(),
+    redwoodLookout: new THREE.Group(),
+    beaverDam: new THREE.Group(),
+  };
+  const restorationStages: Record<RestorationKey, LandmarkStageGroups> = {
+    stoneBridge: [new THREE.Group(), new THREE.Group(), new THREE.Group(), new THREE.Group()],
+    mossShrine: [new THREE.Group(), new THREE.Group(), new THREE.Group(), new THREE.Group()],
+    redwoodLookout: [new THREE.Group(), new THREE.Group(), new THREE.Group(), new THREE.Group()],
+    beaverDam: [new THREE.Group(), new THREE.Group(), new THREE.Group(), new THREE.Group()],
+  };
+  const currentRestorationStages: Record<RestorationKey, number> = {
+    stoneBridge: 0,
+    mossShrine: 0,
+    redwoodLookout: 0,
+    beaverDam: 0,
+  };
+  const restorationPopScale: Record<RestorationKey, number> = {
+    stoneBridge: 1,
+    mossShrine: 1,
+    redwoodLookout: 1,
+    beaverDam: 1,
+  };
+
+  (Object.keys(restorationRoots) as RestorationKey[]).forEach((key) => {
+    const root = restorationRoots[key];
+    envGroup.add(root);
+    restorationStages[key].forEach((sg, idx) => {
+      sg.visible = idx === 0;
+      root.add(sg);
+    });
+  });
+
+  // 6d-1. Stone River Bridge (Downstream Foreground Stream Edge at (0, 0, 10.6))
+  restorationRoots.stoneBridge.position.set(0.0, 0.0, 10.6);
+  const [sb0, sb1, sb2, sb3] = restorationStages.stoneBridge;
+
+  // Stage 0: Overgrown Ruin (crumbled bank abutments & moss mounds)
+  for (const side of [-1, 1]) {
+    const ruinBlock = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.42, 1.5),
+      stoneMat
+    );
+    ruinBlock.position.set(side * 3.35, 0.16, 0);
+    ruinBlock.rotation.set(side * 0.06, side * 0.25, side * -0.14);
+    ruinBlock.castShadow = true;
+    ruinBlock.receiveShadow = true;
+    addInkOutline(ruinBlock, 1.05);
+    sb0.add(ruinBlock);
+
+    const ruinMoss = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.45, 0),
+      midMossMat
+    );
+    ruinMoss.position.set(side * 3.15, 0.36, side * 0.35);
+    ruinMoss.scale.set(1.2, 0.55, 1.0);
+    addInkOutline(ruinMoss, 1.08);
+    sb0.add(ruinMoss);
+  }
+
+  // Stage 1: Cleared Foundation (carved stone bank piers & approach pavers)
+  for (const side of [-1, 1]) {
+    const pier = new THREE.Mesh(
+      new THREE.BoxGeometry(1.3, 0.92, 1.95),
+      stoneWarmMat
+    );
+    pier.position.set(side * 3.15, 0.32, 0);
+    pier.castShadow = true;
+    pier.receiveShadow = true;
+    addInkOutline(pier, 1.04);
+    sb1.add(pier);
+
+    const stepSlab = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.22, 1.65),
+      stoneMat
+    );
+    stepSlab.position.set(side * 4.1, 0.12, 0);
+    stepSlab.receiveShadow = true;
+    addInkOutline(stepSlab, 1.05);
+    sb1.add(stepSlab);
+  }
+
+  // Stage 2: Timber & Stone Frame (high-arch ribs clearing canoes at y=1.65)
+  for (const zOff of [-0.68, 0.68]) {
+    const archCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-2.95, 0.72, zOff),
+      new THREE.Vector3(-1.45, 1.48, zOff),
+      new THREE.Vector3(0.0, 1.72, zOff),
+      new THREE.Vector3(1.45, 1.48, zOff),
+      new THREE.Vector3(2.95, 0.72, zOff),
+    ]);
+    const archRib = new THREE.Mesh(
+      new THREE.TubeGeometry(archCurve, 18, 0.13, 7, false),
+      cedarDarkMat
+    );
+    archRib.castShadow = true;
+    addInkOutline(archRib, 1.07);
+    sb2.add(archRib);
+  }
+  for (let p = 0; p < 11; p++) {
+    const t = p / 10 - 0.5;
+    const px = t * 5.7;
+    const py = 0.72 + Math.cos(t * Math.PI) * 1.02;
+    const plank = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.1, 1.62),
+      p % 2 === 0 ? cedarMat : bambooMat
+    );
+    plank.position.set(px, py, 0);
+    plank.rotation.z = -Math.sin(t * Math.PI) * 0.44;
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    addInkOutline(plank, 1.06);
+    sb2.add(plank);
+  }
+
+  // Stage 3: Restored Landmark (parapets, glowing bridge lanterns & hanging charms)
+  const bridgeLanternSwings: THREE.Mesh[] = [];
+  for (const zRail of [-0.82, 0.82]) {
+    const railCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-3.05, 1.15, zRail),
+      new THREE.Vector3(-1.5, 1.9, zRail),
+      new THREE.Vector3(0.0, 2.15, zRail),
+      new THREE.Vector3(1.5, 1.9, zRail),
+      new THREE.Vector3(3.05, 1.15, zRail),
+    ]);
+    const rail = new THREE.Mesh(
+      new THREE.TubeGeometry(railCurve, 16, 0.065, 6, false),
+      stoneWarmMat
+    );
+    rail.castShadow = true;
+    addInkOutline(rail, 1.08);
+    sb3.add(rail);
+  }
+  for (const px of [-2.85, 2.85]) {
+    for (const pz of [-0.82, 0.82]) {
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.14, 1.15, 7),
+        stoneMat
+      );
+      post.position.set(px, 1.25, pz);
+      post.castShadow = true;
+      addInkOutline(post, 1.07);
+      sb3.add(post);
+
+      const cap = new THREE.Mesh(
+        new THREE.ConeGeometry(0.2, 0.18, 6),
+        cedarDarkMat
+      );
+      cap.position.set(px, 1.9, pz);
+      addInkOutline(cap, 1.08);
+      sb3.add(cap);
+
+      const lantern = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 8, 8),
+        glowWindowMat
+      );
+      lantern.position.set(px, 1.72, pz);
+      addInkOutline(lantern, 1.1);
+      sb3.add(lantern);
+      bridgeLanternSwings.push(lantern);
+    }
+  }
+
+  // 6d-2. Moss Spirit Shrine (North-East Clearing Edge at (7.8, 0, -9.2))
+  restorationRoots.mossShrine.position.set(7.8, 0.0, -9.2);
+  restorationRoots.mossShrine.rotation.y = -0.52;
+  const [ms0, ms1, ms2, ms3] = restorationStages.mossShrine;
+
+  // Stage 0: Overgrown Ruin
+  const shrineRuinSlab = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.15, 1.25, 0.2, 8),
+    stoneMat
+  );
+  shrineRuinSlab.position.set(0, 0.08, 0);
+  shrineRuinSlab.receiveShadow = true;
+  addInkOutline(shrineRuinSlab, 1.05);
+  ms0.add(shrineRuinSlab);
+  const fallenPillar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.21, 1.05, 7),
+    stoneWarmMat
+  );
+  fallenPillar.position.set(-0.35, 0.22, 0.2);
+  fallenPillar.rotation.set(0.2, 0.4, 1.28);
+  fallenPillar.castShadow = true;
+  addInkOutline(fallenPillar, 1.07);
+  ms0.add(fallenPillar);
+  const ruinMossClump = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(0.46, 0),
+    lightMossMat
+  );
+  ruinMossClump.position.set(0.32, 0.28, -0.15);
+  ruinMossClump.scale.set(1.25, 0.55, 1.1);
+  addInkOutline(ruinMossClump, 1.08);
+  ms0.add(ruinMossClump);
+
+  // Stage 1: Cleared Foundation
+  const shrineDais1 = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.38, 1.52, 0.26, 8),
+    stoneMat
+  );
+  shrineDais1.position.y = 0.13;
+  shrineDais1.receiveShadow = true;
+  shrineDais1.castShadow = true;
+  addInkOutline(shrineDais1, 1.04);
+  ms1.add(shrineDais1);
+  const shrineDais2 = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.0, 1.12, 0.22, 8),
+    stoneWarmMat
+  );
+  shrineDais2.position.y = 0.34;
+  shrineDais2.receiveShadow = true;
+  addInkOutline(shrineDais2, 1.05);
+  ms1.add(shrineDais2);
+
+  // Stage 2: Timber & Stone Frame (torii pillars & cedar lintel)
+  for (const sx of [-0.72, 0.72]) {
+    const col = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.18, 1.95, 8),
+      stoneWarmMat
+    );
+    col.position.set(sx, 1.38, 0);
+    col.castShadow = true;
+    addInkOutline(col, 1.06);
+    ms2.add(col);
+  }
+  const shrineLintel = new THREE.Mesh(
+    new THREE.BoxGeometry(2.25, 0.22, 0.34),
+    cedarDarkMat
+  );
+  shrineLintel.position.set(0, 2.38, 0);
+  shrineLintel.castShadow = true;
+  addInkOutline(shrineLintel, 1.06);
+  ms2.add(shrineLintel);
+  const shrineSubBeam = new THREE.Mesh(
+    new THREE.BoxGeometry(1.75, 0.14, 0.22),
+    bambooMat
+  );
+  shrineSubBeam.position.set(0, 2.02, 0);
+  addInkOutline(shrineSubBeam, 1.07);
+  ms2.add(shrineSubBeam);
+
+  // Stage 3: Restored Landmark (mossy shrine roof, altar & hovering spirit crystal)
+  const shrineRoof = new THREE.Mesh(
+    new THREE.ConeGeometry(1.42, 0.82, 4),
+    midMossMat
+  );
+  shrineRoof.position.set(0, 2.86, 0);
+  shrineRoof.rotation.y = Math.PI / 4;
+  shrineRoof.castShadow = true;
+  addInkOutline(shrineRoof, 1.05);
+  ms3.add(shrineRoof);
+  const shrineAltar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.3, 0.38, 0.56, 8),
+    stoneMat
+  );
+  shrineAltar.position.set(0, 0.72, 0);
+  shrineAltar.castShadow = true;
+  addInkOutline(shrineAltar, 1.07);
+  ms3.add(shrineAltar);
+  const shrineCrystal = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.26, 0),
+    runeWaterMat
+  );
+  shrineCrystal.position.set(0, 1.38, 0);
+  addInkOutline(shrineCrystal, 1.1);
+  ms3.add(shrineCrystal);
+  const shrineChimes: THREE.Mesh[] = [];
+  for (const cx of [-0.42, 0.42]) {
+    const chime = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.07, 0.34, 6),
+      glowWindowMat
+    );
+    chime.position.set(cx, 1.82, 0.12);
+    addInkOutline(chime, 1.09);
+    ms3.add(chime);
+    shrineChimes.push(chime);
+  }
+
+  // 6d-3. Redwood Lookout (West Trail-Overlook Edge at (-13.4, 0, -1.6))
+  restorationRoots.redwoodLookout.position.set(-13.4, 0.0, -1.6);
+  restorationRoots.redwoodLookout.rotation.y = 0.62;
+  const [rl0, rl1, rl2, rl3] = restorationStages.redwoodLookout;
+
+  // Stage 0: Overgrown Ruin (hollow redwood stump & fallen log stones)
+  const stumpMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.75, 0.98, 0.72, 9),
+    cedarDarkMat
+  );
+  stumpMesh.position.set(0, 0.34, 0);
+  stumpMesh.castShadow = true;
+  stumpMesh.receiveShadow = true;
+  addInkOutline(stumpMesh, 1.05);
+  rl0.add(stumpMesh);
+  const stumpMoss = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(0.45, 0),
+    lightMossMat
+  );
+  stumpMoss.position.set(0.42, 0.32, 0.42);
+  stumpMoss.scale.set(1.1, 0.55, 1.0);
+  addInkOutline(stumpMoss, 1.08);
+  rl0.add(stumpMoss);
+
+  // Stage 1: Cleared Foundation (masonry plinth + 4 cedar footing piers)
+  const lookoutPlinth = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.38, 1.54, 0.34, 8),
+    stoneWarmMat
+  );
+  lookoutPlinth.position.y = 0.17;
+  lookoutPlinth.receiveShadow = true;
+  lookoutPlinth.castShadow = true;
+  addInkOutline(lookoutPlinth, 1.04);
+  rl1.add(lookoutPlinth);
+  for (const [px, pz] of [
+    [-0.68, -0.68],
+    [0.68, -0.68],
+    [-0.68, 0.68],
+    [0.68, 0.68],
+  ]) {
+    const footing = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.36, 0.32),
+      cedarDarkMat
+    );
+    footing.position.set(px, 0.48, pz);
+    footing.castShadow = true;
+    addInkOutline(footing, 1.07);
+    rl1.add(footing);
+  }
+
+  // Stage 2: Timber & Stone Frame (tall 4-post tower + braces + observation deck)
+  for (const [px, pz] of [
+    [-0.68, -0.68],
+    [0.68, -0.68],
+    [-0.68, 0.68],
+    [0.68, 0.68],
+  ]) {
+    const post = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.14, 2.35, 7),
+      cedarMat
+    );
+    post.position.set(px, 1.72, pz);
+    post.castShadow = true;
+    addInkOutline(post, 1.06);
+    rl2.add(post);
+  }
+  const deckPlatform = new THREE.Mesh(
+    new THREE.BoxGeometry(1.96, 0.18, 1.96),
+    cedarDarkMat
+  );
+  deckPlatform.position.set(0, 2.86, 0);
+  deckPlatform.castShadow = true;
+  deckPlatform.receiveShadow = true;
+  addInkOutline(deckPlatform, 1.05);
+  rl2.add(deckPlatform);
+  const crossBrace = new THREE.Mesh(
+    new THREE.BoxGeometry(1.68, 0.1, 0.1),
+    bambooMat
+  );
+  crossBrace.position.set(0, 1.65, 0.68);
+  crossBrace.rotation.z = 0.62;
+  addInkOutline(crossBrace, 1.08);
+  rl2.add(crossBrace);
+
+  // Stage 3: Restored Landmark (cabin roof, rails, spyglass, lantern & wind-vane)
+  for (const [px, pz] of [
+    [-0.78, -0.78],
+    [0.78, -0.78],
+    [-0.78, 0.78],
+    [0.78, 0.78],
+  ]) {
+    const roofPost = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.075, 0.085, 1.05, 6),
+      cedarMat
+    );
+    roofPost.position.set(px, 3.45, pz);
+    roofPost.castShadow = true;
+    addInkOutline(roofPost, 1.08);
+    rl3.add(roofPost);
+  }
+  const lookoutRoof = new THREE.Mesh(
+    new THREE.ConeGeometry(1.45, 0.9, 4),
+    cedarDarkMat
+  );
+  lookoutRoof.position.set(0, 4.35, 0);
+  lookoutRoof.rotation.y = Math.PI / 4;
+  lookoutRoof.castShadow = true;
+  addInkOutline(lookoutRoof, 1.04);
+  rl3.add(lookoutRoof);
+  const lookoutBeacon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18, 9, 9),
+    glowWindowMat
+  );
+  lookoutBeacon.position.set(0.62, 3.56, 0.62);
+  addInkOutline(lookoutBeacon, 1.1);
+  rl3.add(lookoutBeacon);
+  const spyglass = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.1, 0.56, 8),
+    bambooMat
+  );
+  spyglass.position.set(0.75, 3.25, 0.1);
+  spyglass.rotation.z = -1.28;
+  addInkOutline(spyglass, 1.08);
+  rl3.add(spyglass);
+  const lookoutVaneGroup = new THREE.Group();
+  lookoutVaneGroup.position.set(0, 4.92, 0);
+  const vaneMast = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.045, 0.38, 6),
+    cedarDarkMat
+  );
+  lookoutVaneGroup.add(vaneMast);
+  const vaneFin = new THREE.Mesh(
+    new THREE.BoxGeometry(0.58, 0.14, 0.04),
+    creamMat
+  );
+  vaneFin.position.y = 0.14;
+  addInkOutline(vaneFin, 1.08);
+  lookoutVaneGroup.add(vaneFin);
+  rl3.add(lookoutVaneGroup);
+
+  // 6d-4. Upstream Beaver Dam (North Upstream East Bank at (2.4, -0.05, -14.8), leaving x < 0.2 clear for canoes)
+  restorationRoots.beaverDam.position.set(2.4, -0.05, -14.8);
+  const [bd0, bd1, bd2, bd3] = restorationStages.beaverDam;
+
+  // Stage 0: Overgrown Ruin (snagged driftwood & mossy river rocks)
+  const snagLog = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.24, 1.65, 7),
+    cedarDarkMat
+  );
+  snagLog.position.set(0.15, 0.1, 0);
+  snagLog.rotation.set(0.12, 0.45, Math.PI / 2 - 0.1);
+  snagLog.castShadow = true;
+  addInkOutline(snagLog, 1.07);
+  bd0.add(snagLog);
+  const snagRock = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(0.48, 0),
+    stoneMat
+  );
+  snagRock.position.set(0.75, 0.12, 0.35);
+  snagRock.scale.set(1.2, 0.65, 1.0);
+  addInkOutline(snagRock, 1.07);
+  bd0.add(snagRock);
+
+  // Stage 1: Cleared Foundation (weir sill stones & driven timber pilings)
+  const weirSill = new THREE.Mesh(
+    new THREE.BoxGeometry(2.7, 0.34, 0.72),
+    stoneWarmMat
+  );
+  weirSill.position.set(-0.25, 0.04, 0);
+  weirSill.castShadow = true;
+  weirSill.receiveShadow = true;
+  addInkOutline(weirSill, 1.05);
+  bd1.add(weirSill);
+  for (let p = 0; p < 5; p++) {
+    const piling = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.1, 0.12, 0.78, 7),
+      cedarDarkMat
+    );
+    piling.position.set(-1.35 + p * 0.56, 0.28, -0.18);
+    piling.castShadow = true;
+    addInkOutline(piling, 1.08);
+    bd1.add(piling);
+  }
+
+  // Stage 2: Timber & Stone Frame (woven cedar weir wall & angled braces)
+  for (let row = 0; row < 3; row++) {
+    const damLog = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.15, 2.75, 8),
+      row % 2 === 0 ? cedarMat : cedarDarkMat
+    );
+    damLog.rotation.z = Math.PI / 2;
+    damLog.position.set(-0.25, 0.26 + row * 0.22, row * 0.08);
+    damLog.castShadow = true;
+    addInkOutline(damLog, 1.06);
+    bd2.add(damLog);
+  }
+  for (const bx of [-1.05, -0.2, 0.65]) {
+    const brace = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.1, 0.85, 6),
+      bambooMat
+    );
+    brace.position.set(bx, 0.32, 0.35);
+    brace.rotation.x = -0.65;
+    addInkOutline(brace, 1.08);
+    bd2.add(brace);
+  }
+
+  // Stage 3: Restored Landmark (beaver lodge dome, spillway foam & rocking water gate)
+  const lodgeDome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.85, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    cedarDarkMat
+  );
+  lodgeDome.position.set(1.05, 0.1, -0.25);
+  lodgeDome.scale.set(1.15, 0.9, 1.15);
+  lodgeDome.castShadow = true;
+  addInkOutline(lodgeDome, 1.05);
+  bd3.add(lodgeDome);
+  const lodgeMossCap = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(0.45, 0),
+    midMossMat
+  );
+  lodgeMossCap.position.set(1.05, 0.72, -0.25);
+  lodgeMossCap.scale.set(1.15, 0.48, 1.1);
+  addInkOutline(lodgeMossCap, 1.08);
+  bd3.add(lodgeMossCap);
+  const damGatePaddle = new THREE.Mesh(
+    new THREE.BoxGeometry(0.85, 0.42, 0.1),
+    bambooMat
+  );
+  damGatePaddle.position.set(-0.75, 0.45, 0.18);
+  damGatePaddle.castShadow = true;
+  addInkOutline(damGatePaddle, 1.08);
+  bd3.add(damGatePaddle);
+  const damFoamMat = new THREE.MeshBasicMaterial({
+    color: PALETTE.waterFoam,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const damFoamBars: THREE.Mesh[] = [];
+  for (let f = 0; f < 3; f++) {
+    const bar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 0.04, 0.24),
+      damFoamMat
+    );
+    bar.position.set(-0.75, -0.05, 0.55 + f * 0.45);
+    bd3.add(bar);
+    damFoamBars.push(bar);
+  }
+
   const syncVisualUpgrades = (
     levels: SanctuaryLevels,
     blooms: number,
-    bloomSkills?: BloomSkillsState
+    bloomSkills?: BloomSkillsState,
+    restorations?: Record<RestorationKey, number>
   ) => {
     pathLanternsGroup.visible = levels.path >= 1;
     widePathGroup.visible = levels.path >= 3;
@@ -1584,6 +2248,21 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
         }
       }
     }
+
+    if (restorations) {
+      (Object.keys(restorationStages) as RestorationKey[]).forEach((key) => {
+        const stage = Math.max(0, Math.min(3, restorations[key] ?? 0));
+        if (stage > currentRestorationStages[key]) {
+          restorationPopScale[key] = 1.15;
+        }
+        currentRestorationStages[key] = stage;
+        const groups = restorationStages[key];
+        groups[0].visible = stage === 0;
+        groups[1].visible = stage >= 1;
+        groups[2].visible = stage >= 2;
+        groups[3].visible = stage >= 3;
+      });
+    }
   };
 
   // 7. Lush Jungle Perimeter: Monstera Leaves, Ferns, Canopy Trees & Mossy Boulders
@@ -1600,14 +2279,28 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     bevelEnabled: false,
   });
   const monsteraSpots = [
+    // Inner cabin & clearing accent ferns
     { x: 5.5, z: -3.2, s: 1.1, r: -0.4 },
     { x: 9.6, z: -2.4, s: 1.35, r: 0.8 },
     { x: 9.8, z: 2.3, s: 1.25, r: 2.1 },
     { x: 5.8, z: 2.6, s: 1.0, r: 2.7 },
     { x: -5.4, z: -2.8, s: 1.1, r: -1.1 },
-    { x: -6.2, z: 3.1, s: 1.05, r: 1.5 },
+    { x: -6.1, z: 4.3, s: 1.05, r: 1.5 },
     { x: -11.4, z: 1.6, s: 1.2, r: 0.3 },
     { x: 3.8, z: -4.2, s: 0.9, r: -0.7 },
+    // Extended perimeter & landmark-framing fern clusters
+    { x: -14.8, z: 5.2, s: 1.25, r: 0.9 },
+    { x: -15.6, z: -1.8, s: 1.35, r: -0.6 },
+    { x: -14.2, z: -6.8, s: 1.2, r: 1.1 },
+    { x: -9.8, z: 10.6, s: 1.25, r: -0.8 },
+    { x: -4.4, z: 14.4, s: 1.3, r: 0.4 },
+    { x: 5.4, z: 12.8, s: 1.15, r: 2.3 },
+    { x: 11.4, z: 5.8, s: 1.25, r: 1.8 },
+    { x: 12.4, z: -5.8, s: 1.3, r: -1.2 },
+    { x: 6.2, z: -12.4, s: 1.2, r: 0.5 },
+    { x: -4.8, z: -14.2, s: 1.25, r: -0.9 },
+    { x: -10.8, z: 15.6, s: 1.35, r: 1.4 },
+    { x: 8.6, z: 16.4, s: 1.25, r: -1.5 },
   ];
   const fernFronds: Array<{
     mesh: THREE.Mesh;
@@ -1647,26 +2340,28 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     envGroup.add(fernGroup);
   });
 
-  // Outer Jungle Canopy Trees & Mossy Boulders (InstancedMesh for crisp 60 FPS framing)
+  // Outer Jungle Canopy Trees & Lush Underbrush (InstancedMesh for crisp 60 FPS framing)
+  // Foreground-right sightline corridor (x: 3..16, z: 3..16) intentionally kept open for clear isometric camera view
   const treePositions: Array<{ x: number; z: number; s: number }> = [
+    // Inner clearing ring
     { x: -13.5, z: -9.5, s: 1.35 },
     { x: -9.5, z: -11.5, s: 1.2 },
     { x: -4.8, z: -12.8, s: 1.1 },
-    { x: 4.5, z: -13.0, s: 1.3 },
+    { x: 4.8, z: -13.2, s: 1.3 },
     { x: 10.5, z: -11.0, s: 1.45 },
     { x: 13.5, z: -6.5, s: 1.25 },
-    { x: 14.0, z: 3.8, s: 1.3 },
-    { x: 11.5, z: 9.2, s: 1.2 },
-    { x: 4.8, z: 12.2, s: 1.1 },
-    { x: -5.5, z: 12.4, s: 1.2 },
+    { x: 15.6, z: 3.4, s: 1.3 },
+    { x: 13.8, z: 9.8, s: 1.25 },
+    { x: 4.8, z: 13.2, s: 1.1 },
+    { x: -5.5, z: 12.6, s: 1.2 },
     { x: -12.5, z: 11.2, s: 1.35 },
-    { x: -15.5, z: 1.5, s: 1.4 },
-    { x: -15.0, z: -4.5, s: 1.25 },
+    { x: -15.8, z: 1.6, s: 1.4 },
+    { x: -15.4, z: -4.8, s: 1.25 },
     { x: 15.2, z: -1.5, s: 1.35 },
     { x: -16.8, z: 6.5, s: 1.5 },
     { x: 9.0, z: -14.5, s: 1.4 },
-    { x: -2.0, z: -15.5, s: 1.2 },
-    { x: 14.8, z: 8.5, s: 1.5 },
+    { x: -2.8, z: -16.2, s: 1.2 },
+    { x: 16.5, z: 8.6, s: 1.45 },
     // Upstream cascade & downstream bend canopy framing
     { x: -6.5, z: -24.0, s: 1.45 },
     { x: 6.8, z: -23.5, s: 1.4 },
@@ -1674,8 +2369,69 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     { x: 8.4, z: -30.5, s: 1.55 },
     { x: -5.4, z: 25.0, s: 1.35 },
     { x: 6.8, z: 23.0, s: 1.4 },
-    { x: 11.5, z: 28.5, s: 1.5 },
-    { x: -1.5, z: 31.5, s: 1.45 },
+    { x: 12.2, z: 28.5, s: 1.5 },
+    { x: -1.8, z: 31.5, s: 1.45 },
+    // Deep Northwest Forest (-X, -Z)
+    { x: -18.5, z: -11.5, s: 1.55 },
+    { x: -14.2, z: -15.8, s: 1.4 },
+    { x: -8.6, z: -18.4, s: 1.5 },
+    { x: -19.8, z: -18.2, s: 1.65 },
+    { x: -13.5, z: -22.5, s: 1.55 },
+    { x: -24.5, z: -13.5, s: 1.75 },
+    { x: -24.0, z: -23.5, s: 1.85 },
+    { x: -15.5, z: -29.5, s: 1.7 },
+    { x: -23.0, z: -32.0, s: 1.9 },
+    { x: -8.5, z: -38.5, s: 1.75 },
+    { x: -17.5, z: -39.0, s: 1.9 },
+    { x: -29.5, z: -28.0, s: 1.95 },
+    // Deep West Forest (-X)
+    { x: -21.2, z: -5.8, s: 1.55 },
+    { x: -22.4, z: 0.6, s: 1.65 },
+    { x: -21.6, z: 7.5, s: 1.5 },
+    { x: -26.5, z: -2.4, s: 1.8 },
+    { x: -27.5, z: 4.8, s: 1.75 },
+    { x: -28.2, z: -9.5, s: 1.85 },
+    { x: -32.5, z: 1.5, s: 1.95 },
+    // Deep Southwest Forest (-X, +Z)
+    { x: -18.0, z: 13.5, s: 1.55 },
+    { x: -11.5, z: 17.8, s: 1.45 },
+    { x: -16.8, z: 20.5, s: 1.65 },
+    { x: -23.5, z: 12.2, s: 1.75 },
+    { x: -23.0, z: 19.5, s: 1.8 },
+    { x: -13.2, z: 25.5, s: 1.6 },
+    { x: -8.4, z: 31.0, s: 1.65 },
+    { x: -18.5, z: 28.0, s: 1.8 },
+    { x: -27.0, z: 25.0, s: 1.9 },
+    { x: -4.2, z: 38.5, s: 1.7 },
+    { x: -12.5, z: 37.5, s: 1.8 },
+    // Deep Northeast Forest (+X, -Z)
+    { x: 14.2, z: -15.2, s: 1.45 },
+    { x: 18.8, z: -10.8, s: 1.55 },
+    { x: 19.8, z: -4.2, s: 1.5 },
+    { x: 12.6, z: -19.8, s: 1.5 },
+    { x: 19.5, z: -17.5, s: 1.65 },
+    { x: 24.5, z: -12.5, s: 1.75 },
+    { x: 25.0, z: -4.8, s: 1.7 },
+    { x: 14.5, z: -26.5, s: 1.6 },
+    { x: 22.5, z: -25.0, s: 1.8 },
+    { x: 8.8, z: -37.5, s: 1.7 },
+    { x: 17.5, z: -34.0, s: 1.85 },
+    { x: 29.0, z: -19.5, s: 1.9 },
+    // Deep East & Southeast Outer Forest (+X, +Z pushed beyond foreground sightline)
+    { x: 21.5, z: 2.2, s: 1.55 },
+    { x: 20.5, z: 9.0, s: 1.5 },
+    { x: 17.8, z: 15.2, s: 1.45 },
+    { x: 25.5, z: 5.5, s: 1.75 },
+    { x: 26.2, z: 12.8, s: 1.7 },
+    { x: 22.5, z: 19.5, s: 1.65 },
+    { x: 14.2, z: 22.5, s: 1.45 },
+    { x: 28.5, z: 20.0, s: 1.85 },
+    { x: 20.5, z: 27.5, s: 1.7 },
+    { x: 17.0, z: 34.5, s: 1.75 },
+    { x: 26.5, z: 31.5, s: 1.85 },
+    { x: 6.5, z: 36.5, s: 1.6 },
+    { x: 11.5, z: 41.5, s: 1.75 },
+    { x: 25.5, z: 40.5, s: 1.9 },
   ];
 
   const trunkGeo = new THREE.CylinderGeometry(0.32, 0.48, 2.8, 7);
@@ -1715,21 +2471,131 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
     crownColor.setHex(i % 2 === 0 ? PALETTE.mossMid : PALETTE.mossLight);
     upperCrownInst.setColorAt(i, crownColor);
   });
+  if (upperCrownInst.instanceColor) {
+    upperCrownInst.instanceColor.needsUpdate = true;
+  }
 
   trunkInst.castShadow = true;
   crownInst.castShadow = true;
   upperCrownInst.castShadow = true;
   trunkInst.receiveShadow = true;
   crownInst.receiveShadow = true;
+  trunkInst.computeBoundingSphere();
+  crownInst.computeBoundingSphere();
+  crownOutlineInst.computeBoundingSphere();
+  upperCrownInst.computeBoundingSphere();
   envGroup.add(trunkInst, crownInst, crownOutlineInst, upperCrownInst);
 
-  // Decorative clearing boulders
+  // Lush Perimeter Jungle Bushes & Understory Shrubs (InstancedMesh)
+  const bushSpots: Array<{ x: number; z: number; s: number }> = [
+    { x: -15.6, z: 8.8, s: 1.2 },
+    { x: -13.8, z: 10.2, s: 1.05 },
+    { x: -10.5, z: 12.6, s: 1.15 },
+    { x: -8.4, z: 16.0, s: 1.1 },
+    { x: -14.8, z: 3.4, s: 1.0 },
+    { x: -16.2, z: -3.2, s: 1.15 },
+    { x: -14.8, z: -8.6, s: 1.2 },
+    { x: -11.2, z: -10.2, s: 1.05 },
+    { x: -6.5, z: -12.0, s: 1.1 },
+    { x: -4.2, z: -15.5, s: 1.0 },
+    { x: 5.5, z: -14.2, s: 1.15 },
+    { x: 10.6, z: -12.4, s: 1.25 },
+    { x: 12.4, z: -8.2, s: 1.1 },
+    { x: 13.8, z: -3.8, s: 1.15 },
+    { x: 13.6, z: 1.2, s: 1.1 },
+    { x: 13.2, z: 5.6, s: 1.0 },
+    { x: 11.4, z: 10.8, s: 1.05 },
+    { x: 6.4, z: 11.6, s: 0.95 },
+    { x: 4.5, z: 15.4, s: 1.05 },
+    { x: -18.2, z: -14.2, s: 1.45 },
+    { x: -11.5, z: -17.2, s: 1.35 },
+    { x: -5.8, z: -20.5, s: 1.3 },
+    { x: 5.6, z: -20.0, s: 1.3 },
+    { x: 12.5, z: -17.8, s: 1.4 },
+    { x: 17.5, z: -13.5, s: 1.45 },
+    { x: 18.2, z: -7.2, s: 1.35 },
+    { x: 18.5, z: 0.5, s: 1.4 },
+    { x: 18.2, z: 6.8, s: 1.35 },
+    { x: 16.5, z: 12.5, s: 1.3 },
+    { x: 11.8, z: 18.5, s: 1.3 },
+    { x: 5.8, z: 20.5, s: 1.25 },
+    { x: -4.8, z: 22.8, s: 1.2 },
+    { x: -9.5, z: 20.8, s: 1.35 },
+    { x: -15.5, z: 16.5, s: 1.4 },
+    { x: -19.8, z: 9.8, s: 1.45 },
+    { x: -20.2, z: 3.5, s: 1.4 },
+    { x: -19.5, z: -7.8, s: 1.45 },
+    { x: -6.8, z: -27.5, s: 1.45 },
+    { x: 6.8, z: -27.0, s: 1.45 },
+    { x: -2.8, z: 27.5, s: 1.35 },
+    { x: 8.8, z: 25.5, s: 1.4 },
+    { x: 15.5, z: 29.0, s: 1.5 },
+  ];
+
+  const bushGeo = new THREE.DodecahedronGeometry(0.88, 1);
+  const bushInst = new THREE.InstancedMesh(bushGeo, midMossMat, bushSpots.length);
+  const bushOutlineInst = new THREE.InstancedMesh(
+    bushGeo,
+    new THREE.MeshBasicMaterial({ color: PALETTE.ink, side: THREE.BackSide }),
+    bushSpots.length
+  );
+  const bushAccentInst = new THREE.InstancedMesh(bushGeo, lightMossMat, bushSpots.length);
+  const bushColor = new THREE.Color();
+
+  bushSpots.forEach((bs, i) => {
+    dummy.position.set(bs.x, 0.36 * bs.s, bs.z);
+    dummy.rotation.set(0, i * 0.85, 0);
+    dummy.scale.set(bs.s * 1.25, bs.s * 0.72, bs.s * 1.15);
+    dummy.updateMatrix();
+    bushInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.scale.set(bs.s * 1.32, bs.s * 0.79, bs.s * 1.22);
+    dummy.updateMatrix();
+    bushOutlineInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(
+      bs.x + Math.cos(i) * 0.32 * bs.s,
+      0.56 * bs.s,
+      bs.z + Math.sin(i) * 0.28 * bs.s
+    );
+    dummy.scale.set(bs.s * 0.72, bs.s * 0.56, bs.s * 0.68);
+    dummy.updateMatrix();
+    bushAccentInst.setMatrixAt(i, dummy.matrix);
+
+    bushColor.setHex(
+      i % 3 === 0 ? PALETTE.mossLight : i % 3 === 1 ? PALETTE.mossHighlight : PALETTE.mossMid
+    );
+    bushInst.setColorAt(i, bushColor);
+  });
+  if (bushInst.instanceColor) {
+    bushInst.instanceColor.needsUpdate = true;
+  }
+  bushInst.castShadow = true;
+  bushInst.receiveShadow = true;
+  bushAccentInst.castShadow = true;
+  bushInst.computeBoundingSphere();
+  bushOutlineInst.computeBoundingSphere();
+  bushAccentInst.computeBoundingSphere();
+  envGroup.add(bushInst, bushOutlineInst, bushAccentInst);
+
+  // Decorative clearing & perimeter mossy boulders (kept clear of side brook & landmarks)
   const boulderSpots = [
     { x: -4.8, z: -8.6, s: 1.15 },
     { x: 4.5, z: -9.5, s: 1.0 },
     { x: 9.2, z: 5.5, s: 1.3 },
-    { x: -9.5, z: -3.2, s: 0.95 },
+    { x: -8.5, z: -3.4, s: 0.95 },
     { x: 3.9, z: 8.6, s: 1.1 },
+    { x: -13.6, z: -11.4, s: 1.35 },
+    { x: -6.2, z: -18.0, s: 1.4 },
+    { x: 5.8, z: -17.5, s: 1.3 },
+    { x: 11.8, z: -12.6, s: 1.35 },
+    { x: 13.8, z: -4.2, s: 1.25 },
+    { x: 11.4, z: 11.4, s: 1.15 },
+    { x: -11.8, z: 14.5, s: 1.3 },
+    { x: -16.4, z: 10.6, s: 1.45 },
+    { x: -15.8, z: -0.4, s: 1.2 },
+    { x: 7.4, z: 21.0, s: 1.35 },
+    { x: -4.4, z: 24.5, s: 1.3 },
   ];
   boulderSpots.forEach((b, idx) => {
     const mesh = new THREE.Mesh(
@@ -2104,6 +2970,48 @@ export function buildJungleEnvironment(scene: THREE.Scene): EnvironmentContext {
       magnetRing.rotation.y = elapsed * 1.25;
       magnetCore.position.y = 1.82 + Math.sin(elapsed * 2.8) * 0.08;
       magnetCore.rotation.y = -elapsed * 1.9;
+    }
+
+    // Animate Restored Clearing Landmarks (stage upgrade pop & Stage 3 ambient life)
+    (Object.keys(restorationRoots) as RestorationKey[]).forEach((key) => {
+      if (restorationPopScale[key] > 1.001) {
+        restorationPopScale[key] = THREE.MathUtils.damp(
+          restorationPopScale[key],
+          1.0,
+          8.5,
+          dt
+        );
+        restorationRoots[key].scale.setScalar(restorationPopScale[key]);
+      } else if (restorationPopScale[key] !== 1.0) {
+        restorationPopScale[key] = 1.0;
+        restorationRoots[key].scale.setScalar(1.0);
+      }
+    });
+    if (currentRestorationStages.stoneBridge >= 3) {
+      for (let i = 0; i < bridgeLanternSwings.length; i++) {
+        bridgeLanternSwings[i].rotation.z =
+          Math.sin(elapsed * 2.1 + i * 1.2) * 0.08;
+      }
+    }
+    if (currentRestorationStages.mossShrine >= 3) {
+      shrineCrystal.position.y = 1.38 + Math.sin(elapsed * 2.4) * 0.09;
+      shrineCrystal.rotation.y = elapsed * 1.15;
+      for (let i = 0; i < shrineChimes.length; i++) {
+        shrineChimes[i].rotation.z =
+          Math.sin(elapsed * 2.8 + i * 1.4) * 0.14;
+      }
+    }
+    if (currentRestorationStages.redwoodLookout >= 3) {
+      lookoutVaneGroup.rotation.y +=
+        dt * (1.8 + wheelSpeedAbs * 0.25 + monsoonWeight * 2.4);
+    }
+    if (currentRestorationStages.beaverDam >= 3) {
+      damGatePaddle.rotation.x = Math.sin(elapsed * 3.2) * 0.12;
+      for (let f = 0; f < damFoamBars.length; f++) {
+        const phase = (elapsed * 1.35 * waterSurgeMult + f * 0.33) % 1;
+        damFoamBars[f].position.z = 0.45 + phase * 1.35;
+        damFoamBars[f].scale.setScalar(0.75 + Math.sin(phase * Math.PI) * 0.45);
+      }
     }
 
     // Gentle breeze sway on surrounding Monstera / Fern fronds

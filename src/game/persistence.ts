@@ -1,11 +1,14 @@
 import {
   BLADE_TIERS,
+  BLOOM_DEW_BONUS_PER_BLOOM,
   BladeTier,
   BloomSkillsState,
   DensityPreset,
   GameSpeed,
+  HEARTH_DEW_BONUS_PER_LEVEL,
   MILESTONES,
   OfflineEarnings,
+  RestorationKey,
   SANCTUARY_UPGRADES,
   getDefaultDensityPreset,
 } from './types';
@@ -18,17 +21,31 @@ export const DEFAULT_BLOOM_SKILLS: BloomSkillsState = {
   lilyNetwork: false,
   acornMagnet: false,
   overdriveFlywheel: false,
+  resonantChimes: false,
+  otterHerders: false,
+  everflowLatch: false,
+  sanctuaryRelic: false,
+};
+
+export const DEFAULT_RESTORATIONS: Record<RestorationKey, number> = {
+  stoneBridge: 0,
+  mossShrine: 0,
+  redwoodLookout: 0,
+  beaverDam: 0,
 };
 
 export interface SavedGameState {
   version: 1;
   dewdrops: number;
   totalDewdropsEarned: number;
+  amberSap: number;
+  totalAmberSapEarned: number;
   spritesAdmitted: number;
   totalAdmissions: number;
   sanctuaryBlooms: number;
   availableBlooms: number;
   bloomSkills: BloomSkillsState;
+  restorations: Record<RestorationKey, number>;
   bladeTier: BladeTier;
   cabinUpgrades: {
     path: number;
@@ -60,9 +77,7 @@ export function loadGameState(): SavedGameState | null {
     const parsed = JSON.parse(raw) as Partial<SavedGameState>;
     if (!parsed || typeof parsed !== 'object') return null;
 
-    const bladeTierRaw = clampInt(parsed.bladeTier, 1, 3, 1);
-    const bladeTier: BladeTier =
-      bladeTierRaw === 3 ? 3 : bladeTierRaw === 2 ? 2 : 1;
+    const bladeTier = clampInt(parsed.bladeTier, 1, 6, 1) as BladeTier;
 
     const cabinRaw = parsed.cabinUpgrades ?? { path: 0, sluice: 0, hearth: 0 };
     const validMilestoneIds = new Set(MILESTONES.map((m) => m.id));
@@ -79,6 +94,10 @@ export function loadGameState(): SavedGameState | null {
       lilyNetwork: Boolean(skillsRaw?.lilyNetwork),
       acornMagnet: Boolean(skillsRaw?.acornMagnet),
       overdriveFlywheel: Boolean(skillsRaw?.overdriveFlywheel),
+      resonantChimes: Boolean(skillsRaw?.resonantChimes),
+      otterHerders: Boolean(skillsRaw?.otterHerders),
+      everflowLatch: Boolean(skillsRaw?.everflowLatch),
+      sanctuaryRelic: Boolean(skillsRaw?.sanctuaryRelic),
     };
 
     const availableBlooms =
@@ -108,15 +127,26 @@ export function loadGameState(): SavedGameState | null {
     const gameSpeed: GameSpeed =
       parsed.gameSpeed === 2 || parsed.gameSpeed === 3 ? parsed.gameSpeed : 1;
 
+    const restorationsRaw = parsed.restorations;
+    const restorations: Record<RestorationKey, number> = {
+      stoneBridge: clampInt(restorationsRaw?.stoneBridge, 0, 3, 0),
+      mossShrine: clampInt(restorationsRaw?.mossShrine, 0, 3, 0),
+      redwoodLookout: clampInt(restorationsRaw?.redwoodLookout, 0, 3, 0),
+      beaverDam: clampInt(restorationsRaw?.beaverDam, 0, 3, 0),
+    };
+
     return {
       version: 1,
-      dewdrops: clampInt(parsed.dewdrops, 0, 1e12, 0),
-      totalDewdropsEarned: clampInt(parsed.totalDewdropsEarned, 0, 1e12, 0),
+      dewdrops: clampInt(parsed.dewdrops, 0, 1e15, 0),
+      totalDewdropsEarned: clampInt(parsed.totalDewdropsEarned, 0, 1e15, 0),
+      amberSap: clampInt(parsed.amberSap, 0, 1e12, 0),
+      totalAmberSapEarned: clampInt(parsed.totalAmberSapEarned, 0, 1e12, 0),
       spritesAdmitted: clampInt(parsed.spritesAdmitted, 0, 1e12, 0),
       totalAdmissions,
       sanctuaryBlooms,
       availableBlooms,
       bloomSkills,
+      restorations,
       bladeTier,
       cabinUpgrades: {
         path: clampInt(cabinRaw.path, 0, SANCTUARY_UPGRADES.path.maxLevel, 0),
@@ -193,9 +223,16 @@ export function computeOfflineEarnings(
   const bladeSpec = BLADE_TIERS[saved.bladeTier];
 
   const overdriveAutoMult = saved.bloomSkills?.overdriveFlywheel ? 1.35 : 1.0;
+  const everflowAutoMult = saved.bloomSkills?.everflowLatch ? 1.25 : 1.0;
+  const beaverDamTorqueMult = 1 + (saved.restorations?.beaverDam ?? 0) * 0.2;
   const twinWheelMult = saved.bloomSkills?.twinWheel ? 1.35 : 1.0;
   const acornMult = saved.bloomSkills?.acornMagnet ? 1.15 : 1.0;
-  const autoOmega = (1.35 + saved.cabinUpgrades.sluice * 0.32) * overdriveAutoMult;
+  const relicMult = saved.bloomSkills?.sanctuaryRelic ? 2.25 : 1.0;
+  const autoOmega =
+    (1.35 + saved.cabinUpgrades.sluice * 0.24) *
+    overdriveAutoMult *
+    everflowAutoMult *
+    beaverDamTorqueMult;
   const arrivalBoost = 1 + saved.arrivalUpgrades * 0.2;
   const admissionsPerSec =
     (0.18 + saved.bladeTier * 0.08) *
@@ -203,11 +240,17 @@ export function computeOfflineEarnings(
     arrivalBoost *
     twinWheelMult;
 
-  const hearthMult = 1 + saved.cabinUpgrades.hearth * 0.35;
-  const bloomMult = 1 + saved.sanctuaryBlooms * 0.5;
+  const hearthMult = 1 + saved.cabinUpgrades.hearth * HEARTH_DEW_BONUS_PER_LEVEL;
+  const bloomMult = 1 + saved.sanctuaryBlooms * BLOOM_DEW_BONUS_PER_BLOOM;
   const milestoneMult = 1 + computeMilestoneBonusPct(saved.unlockedMilestones);
   const avgDewPerAdmit =
-    bladeSpec.dewdropValue * 1.35 * hearthMult * bloomMult * milestoneMult * acornMult;
+    bladeSpec.dewdropValue *
+    1.35 *
+    hearthMult *
+    bloomMult *
+    milestoneMult *
+    acornMult *
+    relicMult;
 
   const dewdrops = Math.max(
     1,

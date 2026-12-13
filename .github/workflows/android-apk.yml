@@ -47,6 +47,23 @@ jobs:
       - name: Sync game into Android project
         run: npx cap sync android
 
+      - name: Enforce sensorLandscape orientation in AndroidManifest.xml
+        run: |
+          node -e '
+            const fs = require("fs");
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(manifestPath, "utf8");
+            if (/android:screenOrientation="[^"]*"/.test(xml)) {
+              xml = xml.replace(/android:screenOrientation="[^"]*"/g, "android:screenOrientation=\"sensorLandscape\"");
+            } else {
+              xml = xml.replace(/<activity\b/, "<activity\n            android:screenOrientation=\"sensorLandscape\"");
+            }
+            fs.writeFileSync(manifestPath, xml, "utf8");
+            if (!xml.includes("android:screenOrientation=\"sensorLandscape\"")) {
+              throw new Error("Failed to set sensorLandscape in AndroidManifest.xml");
+            }
+          '
+
       - name: Build installable debug APK
         working-directory: android
         run: |
