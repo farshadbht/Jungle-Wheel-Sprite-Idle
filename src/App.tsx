@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { GameCanvas } from './components/GameCanvas';
 import { GameHUD } from './components/GameHUD';
 import { MainMenuModal } from './components/MainMenuModal';
@@ -20,12 +21,14 @@ import {
   GameMetrics,
   GameSpeed,
   HEARTH_DEW_BONUS_PER_LEVEL,
+  HudScale,
   OfflineEarnings,
   RestorationKey,
   SanctuaryUpgradeKey,
   getArrivalRatePerMin,
   getBloomMilestoneForCount,
   getDefaultDensityPreset,
+  getDefaultHudScale,
 } from './game/types';
 
 export default function App() {
@@ -58,8 +61,12 @@ export default function App() {
     return v;
   });
   const defaultDensity = useMemo(() => getDefaultDensityPreset(), []);
+  const defaultHudScale = useMemo(() => getDefaultHudScale(), []);
   const [densityPreset, setDensityPreset] = useState<DensityPreset>(
     initialSave?.densityPreset ?? defaultDensity
+  );
+  const [hudScale, setHudScale] = useState<HudScale>(
+    initialSave?.hudScale ?? defaultHudScale
   );
   const [showFloatingPopups, setShowFloatingPopups] = useState(
     initialSave?.showFloatingPopups ?? true
@@ -167,12 +174,47 @@ export default function App() {
     );
   }, []);
 
+  const requestMobileBrowserFullscreen = useCallback(() => {
+    if (typeof window === 'undefined' || Capacitor.isNativePlatform()) return;
+    const isStandalone =
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      window.matchMedia?.('(display-mode: fullscreen)').matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+    };
+    if (isStandalone || doc.fullscreenElement || doc.webkitFullscreenElement) {
+      return;
+    }
+    try {
+      const el = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void> | void;
+      };
+      if (typeof el.requestFullscreen === 'function') {
+        Promise.resolve(
+          el.requestFullscreen({ navigationUI: 'hide' } as FullscreenOptions)
+        )
+          .catch(() => el.requestFullscreen())
+          .catch(() => {
+            // Ignore if browser or iframe blocks fullscreen
+          });
+      } else if (typeof el.webkitRequestFullscreen === 'function') {
+        Promise.resolve(el.webkitRequestFullscreen()).catch(() => {
+          // Ignore
+        });
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
   const handleEnterSanctuary = useCallback(() => {
     if (!showTitleIntroRef.current) return;
     soundEngine.unlock();
     soundEngine.playEnterSanctuary();
+    requestMobileBrowserFullscreen();
     setShowTitleIntro(false);
-  }, []);
+  }, [requestMobileBrowserFullscreen]);
 
   const handleToggleAutoSpin = useCallback(() => {
     soundEngine.unlock();
@@ -217,6 +259,10 @@ export default function App() {
   const handleChangeDensityPreset = useCallback((preset: DensityPreset) => {
     setDensityPreset(preset);
     setDensityPresetFnRef.current?.(preset);
+  }, []);
+
+  const handleChangeHudScale = useCallback((scale: HudScale) => {
+    setHudScale(scale);
   }, []);
 
   const handleToggleFloatingPopups = useCallback(() => {
@@ -419,8 +465,26 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const onFirstInteraction = () => {
+      requestMobileBrowserFullscreen();
+    };
+    window.addEventListener('touchend', onFirstInteraction, {
+      once: true,
+      passive: true,
+    });
+    window.addEventListener('click', onFirstInteraction, {
+      once: true,
+      passive: true,
+    });
+    return () => {
+      window.removeEventListener('touchend', onFirstInteraction);
+      window.removeEventListener('click', onFirstInteraction);
+    };
+  }, [requestMobileBrowserFullscreen]);
+
   return (
-    <main className="relative h-dvh w-dvw touch-none overflow-hidden bg-[#26492D] select-none">
+    <main className="fixed inset-0 h-dvh w-dvw touch-none overflow-hidden bg-[#26492D] select-none">
       <GameCanvas
         initialSave={initialSave}
         autoStreamUnlocked={autoStreamUnlocked}
@@ -428,6 +492,7 @@ export default function App() {
         muted={muted}
         sfxVolume={sfxVolume}
         densityPreset={densityPreset}
+        hudScale={hudScale}
         showFloatingPopups={showFloatingPopups}
         gameSpeed={gameSpeed}
         autoZoom={autoZoom}
@@ -453,6 +518,7 @@ export default function App() {
       ) : (
         <GameHUD
           metrics={metrics}
+          hudScale={hudScale}
           autoSpin={autoSpin}
           onToggleAutoSpin={handleToggleAutoSpin}
           onUnlockAutoStream={handleUnlockAutoStream}
@@ -489,6 +555,8 @@ export default function App() {
           onResetCameraView={handleResetCameraView}
           densityPreset={densityPreset}
           onChangeDensityPreset={handleChangeDensityPreset}
+          hudScale={hudScale}
+          onChangeHudScale={handleChangeHudScale}
           showFloatingPopups={showFloatingPopups}
           onToggleFloatingPopups={handleToggleFloatingPopups}
           gameSpeed={gameSpeed}

@@ -17,6 +17,7 @@ import {
   FloatingPopup,
   GameMetrics,
   GameSpeed,
+  HudScale,
   RESTORATIONS,
   RESTORATION_STAGE_NAMES,
   RestorationKey,
@@ -38,6 +39,7 @@ interface GameCanvasProps {
   muted: boolean;
   sfxVolume: number;
   densityPreset: DensityPreset;
+  hudScale: HudScale;
   showFloatingPopups: boolean;
   gameSpeed: GameSpeed;
   autoZoom: boolean;
@@ -80,6 +82,7 @@ export function GameCanvas({
   muted,
   sfxVolume,
   densityPreset,
+  hudScale,
   showFloatingPopups,
   gameSpeed,
   autoZoom,
@@ -107,6 +110,7 @@ export function GameCanvas({
   const mutedRef = useRef<boolean>(muted);
   const sfxVolumeRef = useRef<number>(sfxVolume);
   const densityPresetRef = useRef<DensityPreset>(densityPreset);
+  const hudScaleRef = useRef<HudScale>(hudScale);
   const showFloatingPopupsRef = useRef<boolean>(showFloatingPopups);
   const gameSpeedRef = useRef<GameSpeed>(gameSpeed);
   const initialSaveRef = useRef<SavedGameState | null>(initialSave);
@@ -115,6 +119,7 @@ export function GameCanvas({
   mutedRef.current = muted;
   sfxVolumeRef.current = sfxVolume;
   densityPresetRef.current = densityPreset;
+  hudScaleRef.current = hudScale;
   showFloatingPopupsRef.current = showFloatingPopups;
   gameSpeedRef.current = gameSpeed;
 
@@ -343,6 +348,7 @@ export function GameCanvas({
         muted: mutedRef.current,
         sfxVolume: sfxVolumeRef.current,
         densityPreset: densityPresetRef.current,
+        hudScale: hudScaleRef.current,
         showFloatingPopups: showFloatingPopupsRef.current,
         gameSpeed: gameSpeedRef.current,
         lastSavedTimestamp: Date.now(),
@@ -1274,7 +1280,7 @@ export function GameCanvas({
   return (
     <div
       ref={mountRef}
-      className={`relative h-full w-full touch-none select-none ${
+      className={`fixed inset-0 h-dvh w-dvw overflow-hidden touch-none select-none ${
         isDragging
           ? 'cursor-grabbing'
           : hoveringSurprise

@@ -13,6 +13,7 @@ import {
   Play,
   RotateCcw,
   Save,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Trophy,
@@ -31,6 +32,8 @@ import {
   GAME_SPEEDS,
   GameMetrics,
   GameSpeed,
+  HUD_SCALES,
+  HudScale,
   MILESTONES,
   MilestoneSpec,
   RESTORATIONS,
@@ -48,6 +51,8 @@ interface MainMenuModalProps {
   onResetCameraView: () => void;
   densityPreset: DensityPreset;
   onChangeDensityPreset: (preset: DensityPreset) => void;
+  hudScale: HudScale;
+  onChangeHudScale: (scale: HudScale) => void;
   showFloatingPopups: boolean;
   onToggleFloatingPopups: () => void;
   gameSpeed: GameSpeed;
@@ -91,6 +96,8 @@ export function MainMenuModal({
   onResetCameraView,
   densityPreset,
   onChangeDensityPreset,
+  hudScale,
+  onChangeHudScale,
   showFloatingPopups,
   onToggleFloatingPopups,
   gameSpeed,
@@ -101,6 +108,9 @@ export function MainMenuModal({
 }: MainMenuModalProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState(false);
+  const isTinyModal = hudScale === 'tiny';
+  const isCompactModal = hudScale === 'compact' || isTinyModal;
+  const isLargeModal = hudScale === 'large';
 
   const unlockedSkillCount = (
     Object.keys(BLOOM_SKILLS) as BloomSkillKey[]
@@ -126,10 +136,28 @@ export function MainMenuModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-[rgba(20,26,23,0.4)] bg-[rgba(244,238,220,0.9)] shadow-xl backdrop-blur-[6px]"
+        className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-2xl border border-[rgba(20,26,23,0.4)] bg-[rgba(244,238,220,0.9)] shadow-xl backdrop-blur-[6px] ${
+          isTinyModal
+            ? 'max-w-[500px]'
+            : isCompactModal
+              ? 'max-w-[560px]'
+              : isLargeModal
+                ? 'max-w-[700px]'
+                : 'max-w-[640px]'
+        }`}
       >
         {/* Modal Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[rgba(20,26,23,0.2)] bg-[rgba(234,224,197,0.72)] px-4 py-3 sm:px-5 sm:py-3.5">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(20,26,23,0.2)] bg-[rgba(234,224,197,0.72)] ${
+            isTinyModal
+              ? 'px-2.5 py-1.5'
+              : isCompactModal
+                ? 'px-3 py-2'
+                : isLargeModal
+                  ? 'px-5 py-4'
+                  : 'px-4 py-3 sm:px-5 sm:py-3.5'
+          }`}
+        >
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[rgba(20,26,23,0.35)] bg-[#386641] text-[#F4EEDC]">
               <Home className="h-4 w-4" strokeWidth={2.3} />
@@ -166,9 +194,29 @@ export function MainMenuModal({
         </div>
 
         {/* Scrollable Content */}
-        <div className="touch-pan-y space-y-4 overflow-y-auto p-4 sm:p-5">
+        <div
+          className={`touch-pan-y overflow-y-auto ${
+            isTinyModal
+              ? 'space-y-2 p-2'
+              : isCompactModal
+                ? 'space-y-2.5 p-2.5'
+                : isLargeModal
+                  ? 'space-y-5 p-5 sm:p-6'
+                  : 'space-y-4 p-4 sm:p-5'
+          }`}
+        >
           {/* 1. Settings & Controls */}
-          <section className="space-y-3 rounded-2xl border-2 border-[#141A17] bg-[#E8DEC3] p-3.5 sm:p-4">
+          <section
+            className={`rounded-2xl border-2 border-[#141A17] bg-[#E8DEC3] ${
+              isTinyModal
+                ? 'space-y-1.5 p-2'
+                : isCompactModal
+                  ? 'space-y-2 p-2.5'
+                  : isLargeModal
+                    ? 'space-y-3.5 p-4 sm:p-5'
+                    : 'space-y-3 p-3.5 sm:p-4'
+            }`}
+          >
             <h3 className="font-display text-sm font-extrabold text-[#141A17]">
               Settings &amp; Controls
             </h3>
@@ -322,6 +370,46 @@ export function MainMenuModal({
                       </span>
                       <span className="text-[10px] opacity-90">
                         {SPEED_LABELS[spd]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* HUD Size Selector */}
+            <div className="space-y-2 rounded-xl border-2 border-[#141A17] bg-[#F2E8CF] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[#141A17]">
+                  <SlidersHorizontal
+                    className="h-3.5 w-3.5 text-[#386641]"
+                    strokeWidth={2.4}
+                  />
+                  <span>HUD Size</span>
+                </div>
+                <span className="text-[11px] font-semibold text-[#386641]">
+                  Current: {HUD_SCALES.find((o) => o.value === hudScale)?.label}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {HUD_SCALES.map((opt) => {
+                  const active = hudScale === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => onChangeHudScale(opt.value)}
+                      aria-pressed={active}
+                      className={`flex cursor-pointer flex-col items-center rounded-xl border-2 border-[#141A17] px-2 py-1.5 text-center transition-transform active:translate-y-0.5 ${
+                        active
+                          ? 'bg-[#386641] text-[#F2E8CF] shadow-[0_2px_0_#141A17]'
+                          : 'bg-[#E5DAC0] text-[#141A17] hover:bg-[#DDD0B1]'
+                      }`}
+                    >
+                      <span className="text-xs font-bold">{opt.label}</span>
+                      <span className="text-[10px] opacity-90">
+                        {opt.desc}
                       </span>
                     </button>
                   );

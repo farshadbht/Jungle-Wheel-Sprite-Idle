@@ -50,6 +50,7 @@ import {
   GAME_SPEEDS,
   GameMetrics,
   GameSpeed,
+  HudScale,
   MILESTONES,
   MilestoneSpec,
   OfflineEarnings,
@@ -65,6 +66,7 @@ import { formatDurationShort } from '../game/persistence';
 
 interface GameHUDProps {
   metrics: GameMetrics;
+  hudScale: HudScale;
   autoSpin: boolean;
   onToggleAutoSpin: () => void;
   onUnlockAutoStream: () => void;
@@ -273,6 +275,7 @@ function getMilestoneProgress(m: MilestoneSpec, metrics: GameMetrics): number {
 
 export function GameHUD({
   metrics,
+  hudScale,
   autoSpin,
   onToggleAutoSpin,
   onUnlockAutoStream,
@@ -295,6 +298,195 @@ export function GameHUD({
   gameSpeed,
   onChangeGameSpeed,
 }: GameHUDProps) {
+  const isTiny = hudScale === 'tiny';
+  const isCompact = hudScale === 'compact';
+  const isSmall = isTiny || isCompact;
+  const isLarge = hudScale === 'large';
+
+  const hud = {
+    stripPad: isTiny
+      ? 'gap-x-1 gap-y-0.5 rounded-md px-1 py-0.5'
+      : isCompact
+        ? 'gap-x-1.5 gap-y-0.5 rounded-lg px-1.5 py-0.5'
+        : isLarge
+          ? 'gap-x-3 gap-y-1.5 rounded-xl px-3.5 py-2'
+          : 'gap-x-2.5 gap-y-1 rounded-xl px-2.5 py-1.5',
+    rightStripPad: isTiny
+      ? 'gap-0.5 rounded-md px-1 py-0.5'
+      : isCompact
+        ? 'gap-0.5 rounded-lg px-1.5 py-0.5'
+        : isLarge
+          ? 'gap-2 rounded-xl px-2.5 py-1.5'
+          : 'gap-1 rounded-xl px-2 py-1 sm:gap-1.5',
+    topIcon: isTiny
+      ? 'h-2.5 w-2.5 shrink-0'
+      : isCompact
+        ? 'h-3 w-3 shrink-0'
+        : isLarge
+          ? 'h-4 w-4 shrink-0'
+          : 'h-3.5 w-3.5 shrink-0',
+    labelText: isTiny
+      ? 'text-[8.5px] font-semibold'
+      : isCompact
+        ? 'text-[9.5px] font-semibold'
+        : isLarge
+          ? 'text-xs font-semibold'
+          : 'text-[11px] font-semibold',
+    valText: isTiny
+      ? 'font-mono-tabular text-[10px] font-bold text-[#141A17]'
+      : isCompact
+        ? 'font-mono-tabular text-[11px] font-bold text-[#141A17]'
+        : isLarge
+          ? 'font-mono-tabular text-sm font-bold text-[#141A17] sm:text-base'
+          : 'font-mono-tabular text-xs font-bold text-[#141A17] sm:text-sm',
+    subNumText: isTiny
+      ? 'font-mono-tabular text-[8px] font-semibold'
+      : isCompact
+        ? 'font-mono-tabular text-[9px] font-semibold'
+        : isLarge
+          ? 'font-mono-tabular text-[11px] font-semibold'
+          : 'font-mono-tabular text-[10px] font-semibold',
+    dividerH: isTiny ? 'h-2.5' : isCompact ? 'h-3' : isLarge ? 'h-5' : 'h-4',
+    pillBtn: isTiny
+      ? 'min-h-[17px] gap-0.5 px-1 py-0 text-[8.5px]'
+      : isCompact
+        ? 'min-h-[20px] gap-1 px-1.5 py-0 text-[9.5px]'
+        : isLarge
+          ? 'min-h-[30px] gap-1.5 px-3 py-1 text-xs'
+          : 'min-h-[26px] gap-1.5 px-2.5 py-0.5 text-[11px]',
+    pillIcon: isTiny
+      ? 'h-2 w-2 shrink-0'
+      : isCompact
+        ? 'h-2.5 w-2.5 shrink-0'
+        : isLarge
+          ? 'h-3.5 w-3.5 shrink-0'
+          : 'h-3 w-3 shrink-0',
+    ctrlBtn: isTiny
+      ? 'h-4.5 gap-0.5 rounded px-1 text-[8.5px]'
+      : isCompact
+        ? 'h-5.5 gap-0.5 rounded-md px-1.5 text-[9.5px]'
+        : isLarge
+          ? 'h-8.5 gap-1.5 rounded-lg px-2.5 text-xs'
+          : 'h-7 gap-1 rounded-lg px-2 text-[11px]',
+    ctrlGroup: isTiny
+      ? 'h-4.5 rounded'
+      : isCompact
+        ? 'h-5.5 rounded-md'
+        : isLarge
+          ? 'h-8.5 rounded-lg'
+          : 'h-7 rounded-lg',
+    ctrlSpeedPad: isTiny
+      ? 'px-1 text-[8.5px]'
+      : isCompact
+        ? 'px-1 text-[9.5px]'
+        : isLarge
+          ? 'px-2 text-xs'
+          : 'px-1.5 text-[11px]',
+    ctrlSquare: isTiny
+      ? 'h-4.5 w-4.5 rounded'
+      : isCompact
+        ? 'h-5.5 w-5.5 rounded-md'
+        : isLarge
+          ? 'h-8.5 w-8.5 rounded-lg'
+          : 'h-7 w-7 rounded-lg',
+    ctrlIcon: isTiny
+      ? 'h-2.5 w-2.5'
+      : isCompact
+        ? 'h-2.5 w-2.5'
+        : isLarge
+          ? 'h-4 w-4'
+          : 'h-3.5 w-3.5',
+    gaugeSvg: isTiny
+      ? 'h-3.5 w-6.5 overflow-visible'
+      : isCompact
+        ? 'h-4.5 w-8 overflow-visible'
+        : isLarge
+          ? 'h-7 w-13 overflow-visible'
+          : 'h-6 w-11 overflow-visible',
+    zenBtn: isTiny
+      ? 'h-5 gap-1 px-1.5 text-[9px]'
+      : isCompact
+        ? 'h-6 gap-1 px-2 text-[10px]'
+        : isLarge
+          ? 'h-9 gap-2 px-3.5 text-sm'
+          : 'h-8 gap-1.5 px-3 text-xs',
+    dockOuter: isTiny
+      ? 'safe-hud-bottom pointer-events-none fixed left-1/2 flex w-[min(92vw,36rem)] -translate-x-1/2 flex-col items-center gap-0.5'
+      : isCompact
+        ? 'safe-hud-bottom pointer-events-none fixed left-1/2 flex w-[min(94vw,44rem)] -translate-x-1/2 flex-col items-center gap-1'
+        : isLarge
+          ? 'safe-hud-bottom pointer-events-none fixed left-1/2 flex w-[min(96vw,60rem)] -translate-x-1/2 flex-col items-center gap-2'
+          : 'safe-hud-bottom pointer-events-none fixed left-1/2 flex w-[min(94vw,56rem)] -translate-x-1/2 flex-col items-center gap-1.5',
+    dockBox: isTiny
+      ? 'pointer-events-auto w-full rounded-md border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] p-0.5 shadow-sm backdrop-blur-[6px] sm:px-1.5 sm:py-0.5'
+      : isCompact
+        ? 'pointer-events-auto w-full rounded-lg border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] p-1 shadow-sm backdrop-blur-[6px] sm:px-2 sm:py-1'
+        : isLarge
+          ? 'pointer-events-auto w-full rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] p-2 shadow-sm backdrop-blur-[6px] sm:px-3 sm:py-2'
+          : 'pointer-events-auto w-full rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] p-1.5 shadow-sm backdrop-blur-[6px] sm:px-2.5 sm:py-1.5',
+    tabBtn: isTiny
+      ? 'h-4.5 gap-0.5 rounded px-1 text-[8.5px]'
+      : isCompact
+        ? 'h-5.5 gap-1 rounded-md px-1.5 text-[9.5px]'
+        : isLarge
+          ? 'h-8.5 gap-1.5 rounded-lg px-2.5 text-xs'
+          : 'h-7 gap-1 rounded-lg px-2 text-[11px]',
+    tabBadge: isTiny
+      ? 'px-0.5 text-[8px]'
+      : isCompact
+        ? 'px-1 text-[9px]'
+        : 'px-1 text-[10px]',
+    drawerWrap: isTiny
+      ? 'mt-0.5 space-y-0.5 border-t border-[rgba(20,26,23,0.16)] pt-0.5'
+      : isCompact
+        ? 'mt-1 space-y-1 border-t border-[rgba(20,26,23,0.16)] pt-1'
+        : isLarge
+          ? 'mt-2 space-y-2 border-t border-[rgba(20,26,23,0.16)] pt-2'
+          : 'mt-1.5 space-y-1.5 border-t border-[rgba(20,26,23,0.16)] pt-1.5',
+    drawerGrid: isTiny
+      ? 'touch-pan-y grid max-h-[13vh] grid-cols-1 gap-0.5 overflow-y-auto min-[480px]:grid-cols-2'
+      : isCompact
+        ? 'touch-pan-y grid max-h-[16vh] grid-cols-1 gap-1 overflow-y-auto min-[520px]:grid-cols-2'
+        : isLarge
+          ? 'touch-pan-y grid max-h-[26vh] grid-cols-1 gap-2 overflow-y-auto sm:max-h-none sm:grid-cols-2 sm:overflow-visible'
+          : 'touch-pan-y grid max-h-[20vh] grid-cols-1 gap-1.5 overflow-y-auto min-[520px]:grid-cols-2 sm:max-h-none sm:overflow-visible',
+    cardRow: isTiny
+      ? 'gap-1 rounded px-1 py-0.5'
+      : isCompact
+        ? 'gap-1.5 rounded-md px-1.5 py-0.5'
+        : isLarge
+          ? 'gap-2.5 rounded-lg px-3 py-1.5'
+          : 'gap-2 rounded-lg px-2.5 py-1',
+    cardIconBox: isTiny
+      ? 'h-4 w-4 rounded-sm'
+      : isCompact
+        ? 'h-5 w-5 rounded'
+        : isLarge
+          ? 'h-7 w-7 rounded-md'
+          : 'h-6 w-6 rounded-md',
+    cardTitle: isTiny
+      ? 'text-[9px]'
+      : isCompact
+        ? 'text-[10px]'
+        : isLarge
+          ? 'text-xs sm:text-sm'
+          : 'text-[11px]',
+    cardSub: isTiny
+      ? 'text-[8px]'
+      : isCompact
+        ? 'text-[9px]'
+        : isLarge
+          ? 'text-[11px]'
+          : 'text-[10px]',
+    actionBtn: isTiny
+      ? 'h-4.5 gap-0.5 rounded px-1 text-[8.5px]'
+      : isCompact
+        ? 'h-5.5 gap-1 rounded px-1.5 text-[9.5px]'
+        : isLarge
+          ? 'h-8.5 gap-1.5 rounded-lg px-3 text-xs'
+          : 'h-7 gap-1 rounded-md px-2 text-[11px]',
+  };
+
   const [activeTab, setActiveTab] = useState<DockTab>('blades');
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -413,9 +605,9 @@ export function GameHUD({
             onClick={onToggleZenMode}
             aria-label="Restore HUD"
             title="Show HUD (H)"
-            className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] px-3 text-xs font-semibold text-[#141A17] shadow-sm backdrop-blur-[6px] transition-colors hover:bg-[rgba(244,238,220,0.88)] active:bg-[rgba(244,238,220,0.92)]"
+            className={`flex cursor-pointer items-center rounded-full border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] font-semibold text-[#141A17] shadow-sm backdrop-blur-[6px] transition-colors hover:bg-[rgba(244,238,220,0.88)] active:bg-[rgba(244,238,220,0.92)] ${hud.zenBtn}`}
           >
-            <Eye className="h-3.5 w-3.5" strokeWidth={2.2} />
+            <Eye className={hud.ctrlIcon} strokeWidth={2.2} />
             <span>Show HUD</span>
           </button>
         </div>
@@ -508,69 +700,75 @@ export function GameHUD({
       ))}
 
       {/* Top Corner HUD Row */}
-      <div className="safe-hud-top flex flex-wrap items-start justify-between gap-1.5 lg:flex-nowrap">
+      <div className="safe-hud-top flex flex-wrap items-start justify-between gap-1 sm:flex-nowrap">
         {/* Top-Left: Slim Counter Strip + Compact Pill Badges */}
-        <div className="pointer-events-auto order-1 flex max-w-full flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] px-2.5 py-1.5 shadow-sm backdrop-blur-[6px]">
-            <div className="flex items-center gap-1.5">
-              <Home className="h-3.5 w-3.5 shrink-0 text-[#386641]" strokeWidth={2.3} />
-              <span className="text-[11px] font-semibold text-[#386641]">
-                Inside Cabin
+        <div
+          className={`pointer-events-auto order-1 flex max-w-full flex-col ${
+            isTiny ? 'gap-0.5' : isCompact ? 'gap-1' : 'gap-1.5'
+          }`}
+        >
+          <div
+            className={`flex flex-wrap items-center border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] shadow-sm backdrop-blur-[6px] ${hud.stripPad}`}
+          >
+            <div className="flex items-center gap-1">
+              <Home className={`${hud.topIcon} text-[#386641]`} strokeWidth={2.3} />
+              <span className={`${hud.labelText} text-[#386641]`}>
+                {isSmall ? 'Cabin' : 'Inside Cabin'}
               </span>
-              <span className="font-mono-tabular text-xs font-bold text-[#141A17] sm:text-sm">
+              <span className={hud.valText}>
                 {metrics.spritesAdmitted.toLocaleString()}
               </span>
               <span
-                className="font-mono-tabular text-[10px] font-semibold text-[#386641]/85"
+                className={`${hud.subNumText} text-[#386641]/85`}
                 title="Current sprite arrival rate"
               >
                 ~{metrics.arrivalRatePerMin}/m
               </span>
             </div>
 
-            <div className="h-4 w-px bg-[rgba(20,26,23,0.2)]" aria-hidden="true" />
+            <div className={`${hud.dividerH} w-px bg-[rgba(20,26,23,0.2)]`} aria-hidden="true" />
 
-            <div className="flex items-center gap-1.5">
-              <Droplets className="h-3.5 w-3.5 shrink-0 text-[#2E86BA]" strokeWidth={2.3} />
-              <span className="text-[11px] font-semibold text-[#386641]">
-                Dewdrops
+            <div className="flex items-center gap-1">
+              <Droplets className={`${hud.topIcon} text-[#2E86BA]`} strokeWidth={2.3} />
+              <span className={`${hud.labelText} text-[#386641]`}>
+                {isSmall ? 'Dew' : 'Dewdrops'}
               </span>
-              <span className="font-mono-tabular text-xs font-bold text-[#141A17] sm:text-sm">
+              <span className={hud.valText}>
                 {metrics.dewdrops.toLocaleString()}
               </span>
             </div>
 
             {showAmberSapBadge && (
               <>
-                <div className="h-4 w-px bg-[rgba(20,26,23,0.2)]" aria-hidden="true" />
+                <div className={`${hud.dividerH} w-px bg-[rgba(20,26,23,0.2)]`} aria-hidden="true" />
 
                 <div
-                  className="flex items-center gap-1.5"
+                  className="flex items-center gap-1"
                   title="Amber Sap: Refined from 3+ Lotus Bounce chains or Chubby Acorn admissions at Hearth Lv 3+"
                 >
-                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#D97706]" strokeWidth={2.3} />
-                  <span className="text-[11px] font-semibold text-[#7C4D2B]">
-                    Amber Sap
+                  <Sparkles className={`${hud.topIcon} text-[#D97706]`} strokeWidth={2.3} />
+                  <span className={`${hud.labelText} text-[#7C4D2B]`}>
+                    {isSmall ? 'Sap' : 'Amber Sap'}
                   </span>
-                  <span className="font-mono-tabular text-xs font-bold text-[#141A17] sm:text-sm">
+                  <span className={hud.valText}>
                     {metrics.amberSap.toLocaleString()}
                   </span>
                 </div>
               </>
             )}
 
-            <div className="h-4 w-px bg-[rgba(20,26,23,0.2)]" aria-hidden="true" />
+            <div className={`${hud.dividerH} w-px bg-[rgba(20,26,23,0.2)]`} aria-hidden="true" />
 
-            <div className="flex items-center gap-1.5">
-              <Flower2 className="h-3.5 w-3.5 shrink-0 text-[#C64D7B]" strokeWidth={2.3} />
-              <span className="text-[11px] font-semibold text-[#386641]">
+            <div className="flex items-center gap-1">
+              <Flower2 className={`${hud.topIcon} text-[#C64D7B]`} strokeWidth={2.3} />
+              <span className={`${hud.labelText} text-[#386641]`}>
                 Blooms
               </span>
-              <span className="font-mono-tabular text-xs font-bold text-[#141A17] sm:text-sm">
+              <span className={hud.valText}>
                 {metrics.sanctuaryBlooms}
               </span>
               {metrics.dewdropMultiplier > 1 && (
-                <span className="font-mono-tabular text-[11px] font-bold text-[#7C4D2B]">
+                <span className={`${hud.subNumText} font-bold text-[#7C4D2B]`}>
                   ×{metrics.dewdropMultiplier.toFixed(1)}
                 </span>
               )}
@@ -581,7 +779,13 @@ export function GameHUD({
                     setActiveTab('bloomTree');
                     setDockCollapsed(false);
                   }}
-                  className="font-mono-tabular cursor-pointer rounded-full border border-[rgba(20,26,23,0.35)] bg-[#F48FB1]/85 px-1.5 py-0.5 text-[10px] font-bold text-[#141A17] transition-colors hover:bg-[#F48FB1]"
+                  className={`font-mono-tabular cursor-pointer rounded-full border border-[rgba(20,26,23,0.35)] bg-[#F48FB1]/85 font-bold text-[#141A17] transition-colors hover:bg-[#F48FB1] ${
+                    isTiny
+                      ? 'px-1 py-0 text-[8px]'
+                      : isCompact
+                        ? 'px-1 py-0 text-[9px]'
+                        : 'px-1.5 py-0.5 text-[10px]'
+                  }`}
                   title="Spend available Sanctuary Blooms"
                 >
                   +{metrics.availableBlooms}
@@ -590,7 +794,7 @@ export function GameHUD({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={() => {
@@ -598,7 +802,7 @@ export function GameHUD({
                 setMilestonesOpen(false);
               }}
               aria-expanded={guideOpen}
-              className={`flex min-h-[26px] cursor-pointer items-center gap-1.5 rounded-full border border-[rgba(20,26,23,0.35)] px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-[6px] transition-colors ${
+              className={`flex cursor-pointer items-center rounded-full border border-[rgba(20,26,23,0.35)] font-semibold backdrop-blur-[6px] transition-colors ${hud.pillBtn} ${
                 guideOpen
                   ? 'bg-[#386641]/90 text-[#F4EEDC]'
                   : 'bg-[rgba(244,238,220,0.68)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
@@ -606,11 +810,11 @@ export function GameHUD({
               title="View forest sprite variants"
             >
               <span className="flex items-center gap-0.5" aria-hidden="true">
-                <span className="h-2 w-2 rounded-full border border-[rgba(20,26,23,0.45)] bg-[#6A994E]" />
-                <span className="h-2 w-2 rounded-full border border-[rgba(20,26,23,0.45)] bg-[#985122]" />
-                <span className="h-2 w-2 rounded-full border border-[rgba(20,26,23,0.45)] bg-[#FFE478]" />
+                <span className="h-1.5 w-1.5 rounded-full border border-[rgba(20,26,23,0.45)] bg-[#6A994E]" />
+                <span className="h-1.5 w-1.5 rounded-full border border-[rgba(20,26,23,0.45)] bg-[#985122]" />
+                <span className="h-1.5 w-1.5 rounded-full border border-[rgba(20,26,23,0.45)] bg-[#FFE478]" />
               </span>
-              <span>Sprite Guide</span>
+              <span>{isSmall ? 'Guide' : 'Sprite Guide'}</span>
             </button>
 
             <button
@@ -620,7 +824,7 @@ export function GameHUD({
                 setGuideOpen(false);
               }}
               aria-expanded={milestonesOpen}
-              className={`flex min-h-[26px] cursor-pointer items-center gap-1 rounded-full border border-[rgba(20,26,23,0.35)] px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-[6px] transition-colors ${
+              className={`flex cursor-pointer items-center rounded-full border border-[rgba(20,26,23,0.35)] font-semibold backdrop-blur-[6px] transition-colors ${hud.pillBtn} ${
                 milestonesOpen
                   ? 'bg-[#386641]/90 text-[#F4EEDC]'
                   : 'bg-[rgba(244,238,220,0.68)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
@@ -628,7 +832,7 @@ export function GameHUD({
               title="View sanctuary milestones"
             >
               <Trophy
-                className={`h-3 w-3 ${
+                className={`${hud.pillIcon} ${
                   milestonesOpen ? 'text-[#FFD166]' : 'text-[#985122]'
                 }`}
                 strokeWidth={2.3}
@@ -640,8 +844,10 @@ export function GameHUD({
             </button>
 
             {metrics.canopyCombo > 0 && (
-              <div className="flex min-h-[26px] items-center gap-1 rounded-full border border-[rgba(20,26,23,0.35)] bg-[#FFD166]/85 px-2.5 py-0.5 text-[11px] font-bold text-[#141A17] backdrop-blur-[6px]">
-                <Sparkles className="h-3 w-3 text-[#7C4D2B]" strokeWidth={2.4} />
+              <div
+                className={`flex items-center rounded-full border border-[rgba(20,26,23,0.35)] bg-[#FFD166]/85 font-bold text-[#141A17] backdrop-blur-[6px] ${hud.pillBtn}`}
+              >
+                <Sparkles className={`${hud.pillIcon} text-[#7C4D2B]`} strokeWidth={2.4} />
                 <span>Bounce</span>
                 <span className="font-mono-tabular text-[#7C4D2B]">
                   ×{metrics.canopyCombo}
@@ -650,15 +856,19 @@ export function GameHUD({
             )}
 
             {metrics.activeWaveLabel && (
-              <div className="flex min-h-[26px] items-center gap-1 rounded-full border border-[rgba(20,26,23,0.35)] bg-[#6A994E]/88 px-2.5 py-0.5 text-[11px] font-semibold text-[#F4EEDC] backdrop-blur-[6px]">
-                <Compass className="h-3 w-3" strokeWidth={2.3} />
+              <div
+                className={`flex items-center rounded-full border border-[rgba(20,26,23,0.35)] bg-[#6A994E]/88 font-semibold text-[#F4EEDC] backdrop-blur-[6px] ${hud.pillBtn}`}
+              >
+                <Compass className={hud.pillIcon} strokeWidth={2.3} />
                 <span>{metrics.activeWaveLabel}</span>
               </div>
             )}
 
             {metrics.petalFrenzyRemaining > 0 && (
-              <div className="flex min-h-[26px] items-center gap-1 rounded-full border border-[rgba(20,26,23,0.35)] bg-[#F48FB1]/88 px-2.5 py-0.5 text-[11px] font-bold text-[#141A17] backdrop-blur-[6px]">
-                <Flower2 className="h-3 w-3 shrink-0" strokeWidth={2.3} />
+              <div
+                className={`flex items-center rounded-full border border-[rgba(20,26,23,0.35)] bg-[#F48FB1]/88 font-bold text-[#141A17] backdrop-blur-[6px] ${hud.pillBtn}`}
+              >
+                <Flower2 className={hud.pillIcon} strokeWidth={2.3} />
                 <span>Frenzy</span>
                 <span className="font-mono-tabular">
                   {Math.ceil(metrics.petalFrenzyRemaining)}s
@@ -667,8 +877,10 @@ export function GameHUD({
             )}
 
             {metrics.canoeSurgeRemaining > 0 && (
-              <div className="flex min-h-[26px] items-center gap-1 rounded-full border border-[rgba(20,26,23,0.35)] bg-[#4EA8DE]/88 px-2.5 py-0.5 text-[11px] font-bold text-[#F4EEDC] backdrop-blur-[6px]">
-                <Waves className="h-3 w-3 shrink-0" strokeWidth={2.3} />
+              <div
+                className={`flex items-center rounded-full border border-[rgba(20,26,23,0.35)] bg-[#4EA8DE]/88 font-bold text-[#F4EEDC] backdrop-blur-[6px] ${hud.pillBtn}`}
+              >
+                <Waves className={hud.pillIcon} strokeWidth={2.3} />
                 <span>Surge</span>
                 <span className="font-mono-tabular">
                   {Math.ceil(metrics.canoeSurgeRemaining)}s
@@ -789,9 +1001,15 @@ export function GameHUD({
 
         {/* Top-Center: Dynamic Clearing Event Badge */}
         {metrics.activeEvent && (
-          <div className="pointer-events-auto order-3 flex w-full justify-center lg:order-2 lg:w-auto">
+          <div className="pointer-events-auto order-3 flex w-full justify-center sm:order-2 sm:w-auto">
             <div
-              className={`flex min-w-[200px] max-w-[270px] flex-col gap-1 rounded-xl border border-[rgba(20,26,23,0.35)] px-3 py-1.5 shadow-sm backdrop-blur-[6px] ${
+              className={`flex flex-col gap-0.5 rounded-xl border border-[rgba(20,26,23,0.35)] shadow-sm backdrop-blur-[6px] ${
+                isTiny
+                  ? 'min-w-[116px] max-w-[164px] px-1.5 py-0.5'
+                  : isCompact
+                    ? 'min-w-[140px] max-w-[200px] px-2 py-1'
+                    : 'min-w-[200px] max-w-[270px] gap-1 px-3 py-1.5'
+              } ${
                 metrics.activeEvent.id === 'monsoon'
                   ? 'bg-[#4EA8DE]/82 text-[#F4EEDC]'
                   : metrics.activeEvent.id === 'sunbeam'
@@ -799,26 +1017,36 @@ export function GameHUD({
                     : 'bg-[#364F53]/84 text-[#F4EEDC]'
               }`}
             >
-              <div className="flex items-center justify-between gap-2.5">
-                <div className="flex items-center gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
                   {metrics.activeEvent.id === 'monsoon' ? (
-                    <CloudRain className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
+                    <CloudRain className={hud.pillIcon} strokeWidth={2.3} />
                   ) : metrics.activeEvent.id === 'sunbeam' ? (
-                    <Sun className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
+                    <Sun className={hud.pillIcon} strokeWidth={2.3} />
                   ) : (
-                    <Moon className="h-3.5 w-3.5 shrink-0 text-[#FFD166]" strokeWidth={2.3} />
+                    <Moon className={`${hud.pillIcon} text-[#FFD166]`} strokeWidth={2.3} />
                   )}
-                  <span className="font-display text-xs font-bold">
+                  <span
+                    className={`font-display font-bold ${
+                      isTiny ? 'text-[9px]' : isCompact ? 'text-[10px]' : 'text-xs'
+                    }`}
+                  >
                     {metrics.activeEvent.name}
                   </span>
                 </div>
-                <span className="font-mono-tabular text-[11px] font-bold">
+                <span
+                  className={`font-mono-tabular font-bold ${
+                    isTiny ? 'text-[9px]' : isCompact ? 'text-[10px]' : 'text-[11px]'
+                  }`}
+                >
                   {Math.ceil(metrics.activeEvent.remainingSec)}s
                 </span>
               </div>
-              <div className="text-[10px] font-semibold leading-tight opacity-95">
-                {metrics.activeEvent.effectShort}
-              </div>
+              {!isSmall && (
+                <div className="text-[10px] font-semibold leading-tight opacity-95">
+                  {metrics.activeEvent.effectShort}
+                </div>
+              )}
               <div className="h-1 w-full overflow-hidden rounded-full bg-[#141A17]/25">
                 <div
                   className={`h-full transition-[width] duration-150 ${
@@ -844,12 +1072,14 @@ export function GameHUD({
         )}
 
         {/* Top-Right: Single Sleek Strip (RPM, Auto-Stream, Auto-Zoom, Toggles & Menu) */}
-        <div className="pointer-events-auto order-2 flex max-w-full flex-col items-end lg:order-3">
-          <div className="flex max-w-full flex-wrap items-center justify-end gap-1 rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] px-2 py-1 shadow-sm backdrop-blur-[6px] sm:flex-nowrap sm:gap-1.5">
-            <div className="flex items-center gap-1.5 pr-0.5">
+        <div className="pointer-events-auto order-2 flex max-w-full flex-col items-end sm:order-3">
+          <div
+            className={`flex max-w-full flex-wrap items-center justify-end border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] shadow-sm backdrop-blur-[6px] sm:flex-nowrap ${hud.rightStripPad}`}
+          >
+            <div className="flex items-center gap-1 pr-0.5">
               <svg
                 viewBox="0 0 88 50"
-                className="h-6 w-11 overflow-visible"
+                className={hud.gaugeSvg}
                 aria-label="Waterwheel RPM gauge"
               >
                 <path
@@ -905,11 +1135,29 @@ export function GameHUD({
                 </g>
               </svg>
               <div className="leading-none">
-                <div className="flex items-baseline gap-1">
-                  <span className="font-mono-tabular text-xs font-bold text-[#141A17] sm:text-sm">
+                <div className="flex items-baseline gap-0.5">
+                  <span
+                    className={`font-mono-tabular font-bold text-[#141A17] ${
+                      isTiny
+                        ? 'text-[9px]'
+                        : isCompact
+                          ? 'text-[10px]'
+                          : isLarge
+                            ? 'text-sm sm:text-base'
+                            : 'text-xs sm:text-sm'
+                    }`}
+                  >
                     {Math.round(metrics.rpm)}
                   </span>
-                  <span className="text-[10px] font-semibold text-[#7C4D2B]">
+                  <span
+                    className={`font-semibold text-[#7C4D2B] ${
+                      isTiny
+                        ? 'text-[7.5px]'
+                        : isCompact
+                          ? 'text-[8.5px]'
+                          : 'text-[10px]'
+                    }`}
+                  >
                     {metrics.rpm > 95
                       ? 'Max!'
                       : metrics.isSpinningFast
@@ -918,7 +1166,11 @@ export function GameHUD({
                   </span>
                 </div>
                 {metrics.overchargeProgress > 0.03 && (
-                  <div className="mt-0.5 h-1 w-10 overflow-hidden rounded-full bg-[#141A17]/20">
+                  <div
+                    className={`mt-0.5 h-1 overflow-hidden rounded-full bg-[#141A17]/20 ${
+                      isTiny ? 'w-5.5' : isCompact ? 'w-7' : 'w-10'
+                    }`}
+                  >
                     <div
                       className="h-full bg-[#FFD166] transition-[width] duration-100"
                       style={{
@@ -930,12 +1182,12 @@ export function GameHUD({
               </div>
             </div>
 
-            <div className="h-5 w-px bg-[rgba(20,26,23,0.2)]" aria-hidden="true" />
+            <div className={`${hud.dividerH} w-px bg-[rgba(20,26,23,0.2)]`} aria-hidden="true" />
 
             <div
               role="group"
               aria-label="Simulation speed"
-              className="flex h-7 shrink-0 items-center overflow-hidden rounded-lg border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.58)]"
+              className={`flex shrink-0 items-center overflow-hidden border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.58)] ${hud.ctrlGroup}`}
             >
               {GAME_SPEEDS.map((spd, idx) => {
                 const active = gameSpeed === spd;
@@ -946,7 +1198,7 @@ export function GameHUD({
                     onClick={() => onChangeGameSpeed(spd)}
                     aria-pressed={active}
                     title={`Set simulation speed to ${spd}x`}
-                    className={`font-mono-tabular flex h-full cursor-pointer items-center justify-center px-1.5 text-[11px] font-bold transition-colors ${
+                    className={`font-mono-tabular flex h-full cursor-pointer items-center justify-center font-bold transition-colors ${hud.ctrlSpeedPad} ${
                       idx > 0 ? 'border-l border-[rgba(20,26,23,0.2)]' : ''
                     } ${
                       active
@@ -964,30 +1216,38 @@ export function GameHUD({
               <button
                 type="button"
                 onClick={onToggleAutoSpin}
-                className={`flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                className={`flex shrink-0 cursor-pointer items-center border border-[rgba(20,26,23,0.35)] font-semibold whitespace-nowrap transition-colors ${hud.ctrlBtn} ${
                   autoSpin
                     ? 'bg-[#4EA8DE]/88 text-[#F4EEDC] hover:bg-[#4EA8DE]'
                     : 'bg-[rgba(244,238,220,0.58)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
                 }`}
                 title="Toggle Gentle Stream Auto-Spin"
               >
-                <Waves className="h-3.5 w-3.5" strokeWidth={2.2} />
-                <span>{autoSpin ? 'Auto-Stream On' : 'Auto-Stream'}</span>
+                <Waves className={hud.ctrlIcon} strokeWidth={2.2} />
+                <span>
+                  {isSmall
+                    ? autoSpin
+                      ? 'Auto On'
+                      : 'Auto'
+                    : autoSpin
+                      ? 'Auto-Stream On'
+                      : 'Auto-Stream'}
+                </span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={onUnlockAutoStream}
                 disabled={!canAffordAutoStream}
-                className={`flex h-7 shrink-0 items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                className={`flex shrink-0 items-center border border-[rgba(20,26,23,0.35)] font-semibold whitespace-nowrap transition-colors ${hud.ctrlBtn} ${
                   canAffordAutoStream
                     ? 'cursor-pointer bg-[#FFD166]/88 text-[#141A17] hover:bg-[#FFD166]'
                     : 'cursor-not-allowed bg-[rgba(244,238,220,0.42)] text-[#141A17]/50'
                 }`}
                 title={`Unlock passive Auto-Stream (${AUTO_STREAM_UNLOCK_COST} Dewdrops)`}
               >
-                <Lock className="h-3 w-3" strokeWidth={2.3} />
-                <span>Auto-Stream</span>
+                <Lock className={hud.pillIcon} strokeWidth={2.3} />
+                <span>{isSmall ? 'Auto' : 'Auto-Stream'}</span>
                 <span className="font-mono-tabular flex items-center gap-0.5">
                   <Droplets className="h-2.5 w-2.5" strokeWidth={2.4} />
                   {AUTO_STREAM_UNLOCK_COST}
@@ -998,7 +1258,7 @@ export function GameHUD({
             <button
               type="button"
               onClick={onToggleAutoZoom}
-              className={`flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+              className={`flex shrink-0 cursor-pointer items-center border border-[rgba(20,26,23,0.35)] font-semibold whitespace-nowrap transition-colors ${hud.ctrlBtn} ${
                 autoZoom
                   ? 'bg-[#6A994E]/88 text-[#F4EEDC] hover:bg-[#6A994E]'
                   : 'bg-[#FFD166]/88 text-[#141A17] hover:bg-[#FFD166]'
@@ -1010,11 +1270,19 @@ export function GameHUD({
               }
             >
               {autoZoom ? (
-                <ZoomIn className="h-3.5 w-3.5" strokeWidth={2.2} />
+                <ZoomIn className={hud.ctrlIcon} strokeWidth={2.2} />
               ) : (
-                <RotateCcw className="h-3.5 w-3.5" strokeWidth={2.2} />
+                <RotateCcw className={hud.ctrlIcon} strokeWidth={2.2} />
               )}
-              <span>{autoZoom ? 'Auto-Zoom' : 'Reset Auto-Zoom'}</span>
+              <span>
+                {isSmall
+                  ? autoZoom
+                    ? 'Zoom'
+                    : 'Reset'
+                  : autoZoom
+                    ? 'Auto-Zoom'
+                    : 'Reset Auto-Zoom'}
+              </span>
             </button>
 
             <button
@@ -1022,12 +1290,12 @@ export function GameHUD({
               onClick={onToggleMute}
               aria-label={muted ? 'Unmute audio' : 'Mute audio'}
               title={muted ? 'Unmute audio' : 'Mute audio'}
-              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.58)] text-[#141A17] transition-colors hover:bg-[rgba(244,238,220,0.88)]"
+              className={`flex shrink-0 cursor-pointer items-center justify-center border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.58)] text-[#141A17] transition-colors hover:bg-[rgba(244,238,220,0.88)] ${hud.ctrlSquare}`}
             >
               {muted ? (
-                <VolumeX className="h-3.5 w-3.5" strokeWidth={2.2} />
+                <VolumeX className={hud.ctrlIcon} strokeWidth={2.2} />
               ) : (
-                <Volume2 className="h-3.5 w-3.5" strokeWidth={2.2} />
+                <Volume2 className={hud.ctrlIcon} strokeWidth={2.2} />
               )}
             </button>
 
@@ -1040,9 +1308,9 @@ export function GameHUD({
               }}
               aria-label="Hide HUD for Photo Mode"
               title="Photo / Zen Mode (H)"
-              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.58)] text-[#141A17] transition-colors hover:bg-[rgba(244,238,220,0.88)]"
+              className={`flex shrink-0 cursor-pointer items-center justify-center border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.58)] text-[#141A17] transition-colors hover:bg-[rgba(244,238,220,0.88)] ${hud.ctrlSquare}`}
             >
-              <EyeOff className="h-3.5 w-3.5" strokeWidth={2.2} />
+              <EyeOff className={hud.ctrlIcon} strokeWidth={2.2} />
             </button>
 
             <button
@@ -1054,9 +1322,9 @@ export function GameHUD({
               }}
               aria-label="Open Sanctuary Menu and Settings"
               title="Menu & Settings (Esc)"
-              className="flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] bg-[#386641]/90 px-2 text-[11px] font-semibold text-[#F4EEDC] transition-colors hover:bg-[#386641]"
+              className={`flex shrink-0 cursor-pointer items-center border border-[rgba(20,26,23,0.35)] bg-[#386641]/90 font-semibold text-[#F4EEDC] transition-colors hover:bg-[#386641] ${hud.ctrlBtn}`}
             >
-              <Menu className="h-3.5 w-3.5" strokeWidth={2.3} />
+              <Menu className={hud.ctrlIcon} strokeWidth={2.3} />
               <span>Menu</span>
             </button>
           </div>
@@ -1125,10 +1393,24 @@ export function GameHUD({
       )}
 
       {/* Bottom Wide Compact Upgrade & Bloom Dock */}
-      <div className="safe-hud-bottom pointer-events-none fixed left-1/2 flex w-[min(94vw,56rem)] -translate-x-1/2 flex-col items-center gap-1.5">
+      <div className={hud.dockOuter}>
         {showHint && (
-          <div className="rounded-full border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.62)] px-3 py-0.5 text-center shadow-sm backdrop-blur-[6px]">
-            <p className="text-[11px] font-medium text-[#141A17]">
+          <div
+            className={`rounded-full border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.62)] text-center shadow-sm backdrop-blur-[6px] ${
+              isTiny ? 'px-1.5 py-0' : isCompact ? 'px-2 py-0' : 'px-3 py-0.5'
+            }`}
+          >
+            <p
+              className={`font-medium text-[#141A17] ${
+                isTiny
+                  ? 'text-[8.5px]'
+                  : isCompact
+                    ? 'text-[9.5px]'
+                    : isLarge
+                      ? 'text-xs'
+                      : 'text-[11px]'
+              }`}
+            >
               {metrics.autoStreamUnlocked
                 ? 'Drag in circles to spin · Hold high RPM 5s for Overcharge · Tap lotuses & logs'
                 : `Drag in circles to spin by hand · Collect ${AUTO_STREAM_UNLOCK_COST} Dewdrops for Auto-Stream`}
@@ -1136,9 +1418,9 @@ export function GameHUD({
           </div>
         )}
 
-        <div className="pointer-events-auto w-full rounded-xl border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.68)] p-1.5 shadow-sm backdrop-blur-[6px] sm:px-2.5 sm:py-1.5">
+        <div className={hud.dockBox}>
           {/* Tab Strip & Collapse Toggle */}
-          <div className="flex items-center justify-between gap-1.5">
+          <div className="flex items-center justify-between gap-1">
             <div className="no-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto">
               <button
                 type="button"
@@ -1146,16 +1428,18 @@ export function GameHUD({
                   setActiveTab('blades');
                   setDockCollapsed(false);
                 }}
-                className={`flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                className={`flex shrink-0 cursor-pointer items-center border border-[rgba(20,26,23,0.35)] font-semibold whitespace-nowrap transition-colors ${hud.tabBtn} ${
                   activeTab === 'blades' && !dockCollapsed
                     ? 'bg-[#386641]/90 text-[#F4EEDC]'
                     : 'bg-[rgba(244,238,220,0.55)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
                 }`}
               >
-                <ArrowUpCircle className="h-3 w-3" strokeWidth={2.3} />
-                <span>Wheel Blades</span>
+                <ArrowUpCircle className={hud.pillIcon} strokeWidth={2.3} />
+                <span>{isSmall ? 'Blades' : 'Wheel Blades'}</span>
                 {anyBladeOrLatchReady && (
-                  <span className="font-mono-tabular rounded bg-[#FFD166] px-1 text-[10px] font-bold text-[#141A17]">
+                  <span
+                    className={`font-mono-tabular rounded bg-[#FFD166] font-bold text-[#141A17] ${hud.tabBadge}`}
+                  >
                     Ready
                   </span>
                 )}
@@ -1167,16 +1451,18 @@ export function GameHUD({
                   setActiveTab('sanctuary');
                   setDockCollapsed(false);
                 }}
-                className={`flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                className={`flex shrink-0 cursor-pointer items-center border border-[rgba(20,26,23,0.35)] font-semibold whitespace-nowrap transition-colors ${hud.tabBtn} ${
                   activeTab === 'sanctuary' && !dockCollapsed
                     ? 'bg-[#386641]/90 text-[#F4EEDC]'
                     : 'bg-[rgba(244,238,220,0.55)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
                 }`}
               >
-                <Home className="h-3 w-3" strokeWidth={2.3} />
-                <span>Sanctuary &amp; Waves</span>
+                <Home className={hud.pillIcon} strokeWidth={2.3} />
+                <span>{isSmall ? 'Sanctuary' : 'Sanctuary & Waves'}</span>
                 {anySanctuaryAffordable && (
-                  <span className="font-mono-tabular rounded bg-[#FFD166] px-1 text-[10px] font-bold text-[#141A17]">
+                  <span
+                    className={`font-mono-tabular rounded bg-[#FFD166] font-bold text-[#141A17] ${hud.tabBadge}`}
+                  >
                     Ready
                   </span>
                 )}
@@ -1188,20 +1474,22 @@ export function GameHUD({
                   setActiveTab('landmarks');
                   setDockCollapsed(false);
                 }}
-                className={`flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                className={`flex shrink-0 cursor-pointer items-center border border-[rgba(20,26,23,0.35)] font-semibold whitespace-nowrap transition-colors ${hud.tabBtn} ${
                   activeTab === 'landmarks' && !dockCollapsed
                     ? 'bg-[#985122]/92 text-[#F4EEDC]'
                     : 'bg-[rgba(244,238,220,0.55)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
                 }`}
               >
-                <Landmark className="h-3 w-3" strokeWidth={2.3} />
-                <span>Restorations</span>
+                <Landmark className={hud.pillIcon} strokeWidth={2.3} />
+                <span>{isTiny ? 'Sites' : 'Restorations'}</span>
                 {anyRestorationAffordable ? (
-                  <span className="font-mono-tabular rounded bg-[#FFD166] px-1 text-[10px] font-bold text-[#141A17]">
+                  <span
+                    className={`font-mono-tabular rounded bg-[#FFD166] font-bold text-[#141A17] ${hud.tabBadge}`}
+                  >
                     Ready
                   </span>
                 ) : (
-                  <span className="font-mono-tabular text-[10px] opacity-80">
+                  <span className={`font-mono-tabular opacity-80 ${hud.cardSub}`}>
                     {totalRestorationStages}/12
                   </span>
                 )}
@@ -1213,20 +1501,22 @@ export function GameHUD({
                   setActiveTab('bloomTree');
                   setDockCollapsed(false);
                 }}
-                className={`flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                className={`flex shrink-0 cursor-pointer items-center border border-[rgba(20,26,23,0.35)] font-semibold whitespace-nowrap transition-colors ${hud.tabBtn} ${
                   activeTab === 'bloomTree' && !dockCollapsed
                     ? 'bg-[#7C4D2B]/90 text-[#F4EEDC]'
                     : 'bg-[rgba(244,238,220,0.55)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
                 }`}
               >
-                <GitBranch className="h-3 w-3" strokeWidth={2.3} />
-                <span>Sanctuary Blooms</span>
+                <GitBranch className={hud.pillIcon} strokeWidth={2.3} />
+                <span>{isSmall ? 'Blooms' : 'Sanctuary Blooms'}</span>
                 {anyBloomSkillAffordable ? (
-                  <span className="font-mono-tabular rounded bg-[#F48FB1] px-1 text-[10px] font-bold text-[#141A17]">
+                  <span
+                    className={`font-mono-tabular rounded bg-[#F48FB1] font-bold text-[#141A17] ${hud.tabBadge}`}
+                  >
                     {metrics.availableBlooms}
                   </span>
                 ) : (
-                  <span className="font-mono-tabular text-[10px] opacity-80">
+                  <span className={`font-mono-tabular opacity-80 ${hud.cardSub}`}>
                     {unlockedBloomSkillCount}/8
                   </span>
                 )}
@@ -1238,16 +1528,18 @@ export function GameHUD({
                   setActiveTab('bloom');
                   setDockCollapsed(false);
                 }}
-                className={`flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                className={`flex shrink-0 cursor-pointer items-center border border-[rgba(20,26,23,0.35)] font-semibold whitespace-nowrap transition-colors ${hud.tabBtn} ${
                   activeTab === 'bloom' && !dockCollapsed
                     ? 'bg-[#D85C8A]/90 text-[#F4EEDC]'
                     : 'bg-[rgba(244,238,220,0.55)] text-[#141A17] hover:bg-[rgba(244,238,220,0.88)]'
                 }`}
               >
-                <Flower2 className="h-3 w-3" strokeWidth={2.3} />
+                <Flower2 className={hud.pillIcon} strokeWidth={2.3} />
                 <span>Prestige</span>
                 {canBloom && (
-                  <span className="font-mono-tabular rounded bg-[#FFD166] px-1 text-[10px] font-bold text-[#141A17]">
+                  <span
+                    className={`font-mono-tabular rounded bg-[#FFD166] font-bold text-[#141A17] ${hud.tabBadge}`}
+                  >
                     +{metrics.bloomsToGain}
                   </span>
                 )}
@@ -1259,12 +1551,12 @@ export function GameHUD({
               onClick={() => setDockCollapsed((prev) => !prev)}
               aria-label={dockCollapsed ? 'Expand upgrade dock' : 'Collapse upgrade dock'}
               title={dockCollapsed ? 'Expand dock' : 'Collapse dock'}
-              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.62)] text-[#141A17] transition-colors hover:bg-[rgba(244,238,220,0.88)]"
+              className={`flex shrink-0 cursor-pointer items-center justify-center border border-[rgba(20,26,23,0.35)] bg-[rgba(244,238,220,0.62)] text-[#141A17] transition-colors hover:bg-[rgba(244,238,220,0.88)] ${hud.ctrlSquare}`}
             >
               {dockCollapsed ? (
-                <ChevronUp className="h-3.5 w-3.5" strokeWidth={2.4} />
+                <ChevronUp className={hud.ctrlIcon} strokeWidth={2.4} />
               ) : (
-                <ChevronDown className="h-3.5 w-3.5" strokeWidth={2.4} />
+                <ChevronDown className={hud.ctrlIcon} strokeWidth={2.4} />
               )}
             </button>
           </div>
@@ -1272,23 +1564,27 @@ export function GameHUD({
           {/* Active Tab Content */}
           {!dockCollapsed && activeTab === 'blades' && (
             <div
-              className={`mt-1.5 grid gap-1.5 border-t border-[rgba(20,26,23,0.16)] pt-1.5 ${
+              className={`${hud.drawerWrap} grid ${
                 !metrics.autoStreamUnlocked
                   ? 'grid-cols-1 md:grid-cols-2'
                   : 'grid-cols-1'
               }`}
             >
               {!metrics.autoStreamUnlocked && (
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.3)] bg-[rgba(244,238,220,0.55)] px-2.5 py-1">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[rgba(20,26,23,0.35)] bg-[#4EA8DE] text-[#F4EEDC]">
-                      <Waves className="h-3.5 w-3.5" strokeWidth={2.2} />
+                <div
+                  className={`flex items-center justify-between border border-[rgba(20,26,23,0.3)] bg-[rgba(244,238,220,0.55)] ${hud.cardRow}`}
+                >
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <div
+                      className={`flex shrink-0 items-center justify-center border border-[rgba(20,26,23,0.35)] bg-[#4EA8DE] text-[#F4EEDC] ${hud.cardIconBox}`}
+                    >
+                      <Waves className={hud.pillIcon} strokeWidth={2.2} />
                     </div>
                     <div className="min-w-0 leading-tight">
-                      <div className="font-display truncate text-xs font-bold text-[#141A17]">
+                      <div className={`font-display truncate font-bold text-[#141A17] ${hud.cardTitle}`}>
                         Auto-Stream Paddle Latch
                       </div>
-                      <div className="truncate text-[10px] font-medium text-[#386641]">
+                      <div className={`truncate font-medium text-[#386641] ${hud.cardSub}`}>
                         Unlocks gentle stream spin &amp; offline yield
                       </div>
                     </div>
@@ -1297,26 +1593,28 @@ export function GameHUD({
                     type="button"
                     onClick={onUnlockAutoStream}
                     disabled={!canAffordAutoStream}
-                    className={`font-mono-tabular flex h-7 shrink-0 items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] px-2.5 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                    className={`font-mono-tabular flex shrink-0 items-center border border-[rgba(20,26,23,0.35)] font-bold whitespace-nowrap transition-colors ${hud.actionBtn} ${
                       canAffordAutoStream
                         ? 'cursor-pointer bg-[#FFD166]/90 text-[#141A17] hover:bg-[#FFD166]'
                         : 'cursor-not-allowed bg-[rgba(244,238,220,0.45)] text-[#141A17]/45'
                     }`}
                   >
-                    <Droplets className="h-3 w-3" strokeWidth={2.4} />
+                    <Droplets className={hud.pillIcon} strokeWidth={2.4} />
                     <span>Unlock · {AUTO_STREAM_UNLOCK_COST}</span>
                   </button>
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.28)] bg-[rgba(244,238,220,0.52)] px-2.5 py-1">
+              <div
+                className={`flex items-center justify-between border border-[rgba(20,26,23,0.28)] bg-[rgba(244,238,220,0.52)] ${hud.cardRow}`}
+              >
                 <div className="min-w-0 leading-tight">
-                  <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#386641]">
+                  <div className={`flex items-center gap-1 font-semibold text-[#386641] ${hud.cardSub}`}>
                     <span>Tier {currentSpec.tier}/6</span>
                     <span aria-hidden="true">·</span>
                     <span className="truncate">{currentSpec.shortDesc}</span>
                   </div>
-                  <div className="font-display truncate text-xs font-bold text-[#141A17] sm:text-sm">
+                  <div className={`font-display truncate font-bold text-[#141A17] ${hud.cardTitle}`}>
                     {currentSpec.name}
                   </div>
                 </div>
@@ -1326,17 +1624,17 @@ export function GameHUD({
                     type="button"
                     onClick={onUpgradeBlades}
                     disabled={!canAffordBlade}
-                    className={`flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[rgba(20,26,23,0.35)] px-2.5 text-[11px] font-bold whitespace-nowrap transition-colors sm:text-xs ${
+                    className={`flex shrink-0 items-center border border-[rgba(20,26,23,0.35)] font-bold whitespace-nowrap transition-colors ${hud.actionBtn} ${
                       canAffordBlade
                         ? 'cursor-pointer bg-[#6A994E]/90 text-[#F4EEDC] hover:bg-[#6A994E]'
                         : 'cursor-not-allowed bg-[rgba(244,238,220,0.45)] text-[#141A17]/45'
                     }`}
                   >
-                    <ArrowUpCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
+                    <ArrowUpCircle className={hud.pillIcon} strokeWidth={2.3} />
                     <span>Upgrade {nextSpec.name.split(' ')[1]}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono-tabular flex items-center gap-0.5">
-                      <Droplets className="h-3 w-3" strokeWidth={2.4} />
+                      <Droplets className={hud.pillIcon} strokeWidth={2.4} />
                       {nextSpec.cost.toLocaleString()}
                     </span>
                     {(nextSpec.amberSapCost ?? 0) > 0 && (
@@ -1346,7 +1644,7 @@ export function GameHUD({
                         }`}
                       >
                         <Sparkles
-                          className={`h-3 w-3 ${
+                          className={`${hud.pillIcon} ${
                             canAffordBlade ? 'text-[#FFD166]' : 'text-[#D97706]/70'
                           }`}
                           strokeWidth={2.4}
@@ -1356,8 +1654,10 @@ export function GameHUD({
                     )}
                   </button>
                 ) : (
-                  <div className="flex h-7 shrink-0 items-center gap-1 rounded-lg border border-[rgba(20,26,23,0.35)] bg-[#FFD166]/85 px-2.5 text-[11px] font-bold text-[#141A17] whitespace-nowrap">
-                    <Sparkles className="h-3.5 w-3.5 text-[#7C4D2B]" strokeWidth={2.3} />
+                  <div
+                    className={`flex shrink-0 items-center border border-[rgba(20,26,23,0.35)] bg-[#FFD166]/85 font-bold text-[#141A17] whitespace-nowrap ${hud.actionBtn}`}
+                  >
+                    <Sparkles className={`${hud.pillIcon} text-[#7C4D2B]`} strokeWidth={2.3} />
                     <span>Max Turbine</span>
                   </div>
                 )}
@@ -1366,10 +1666,10 @@ export function GameHUD({
           )}
 
           {!dockCollapsed && activeTab === 'sanctuary' && (
-            <div className="mt-1.5 space-y-1.5 border-t border-[rgba(20,26,23,0.16)] pt-1.5">
-              <div className="flex items-center justify-between gap-2 px-0.5 text-[10px] font-semibold text-[#386641]">
+            <div className={hud.drawerWrap}>
+              <div className={`flex items-center justify-between gap-2 px-0.5 font-semibold text-[#386641] ${hud.cardSub}`}>
                 <span className="flex items-center gap-1">
-                  <Users className="h-3 w-3 text-[#7C4D2B]" strokeWidth={2.3} />
+                  <Users className={`${hud.pillIcon} text-[#7C4D2B]`} strokeWidth={2.3} />
                   <span>Crowd Flow</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono-tabular font-bold text-[#141A17]">
@@ -1380,7 +1680,7 @@ export function GameHUD({
                   Cap {metrics.activeSpriteCap.toLocaleString()} / 1,500
                 </span>
               </div>
-              <div className="touch-pan-y grid max-h-[22vh] grid-cols-1 gap-1.5 overflow-y-auto sm:max-h-none sm:grid-cols-2 sm:overflow-visible">
+              <div className={hud.drawerGrid}>
                 {SANCTUARY_ORDER.map((key) => {
                   const spec = SANCTUARY_UPGRADES[key];
                   const level = metrics.sanctuaryLevels[key];
@@ -1396,29 +1696,31 @@ export function GameHUD({
                   return (
                     <div
                       key={key}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.3)] bg-[rgba(244,238,220,0.52)] px-2.5 py-1 transition-colors hover:bg-[rgba(244,238,220,0.78)]"
+                      className={`flex items-center justify-between border border-[rgba(20,26,23,0.3)] bg-[rgba(244,238,220,0.52)] transition-colors hover:bg-[rgba(244,238,220,0.78)] ${hud.cardRow}`}
                     >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[rgba(20,26,23,0.35)] bg-[#6A994E] text-[#F4EEDC]">
-                          <Icon className="h-3.5 w-3.5" strokeWidth={2.2} />
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <div
+                          className={`flex shrink-0 items-center justify-center border border-[rgba(20,26,23,0.35)] bg-[#6A994E] text-[#F4EEDC] ${hud.cardIconBox}`}
+                        >
+                          <Icon className={hud.pillIcon} strokeWidth={2.2} />
                         </div>
                         <div className="min-w-0 leading-tight">
                           <div className="flex items-center gap-1">
-                            <span className="font-display truncate text-[11px] font-bold text-[#141A17]">
+                            <span className={`font-display truncate font-bold text-[#141A17] ${hud.cardTitle}`}>
                               {spec.name}
                             </span>
-                            <span className="font-mono-tabular shrink-0 text-[10px] font-bold text-[#7C4D2B]">
+                            <span className={`font-mono-tabular shrink-0 font-bold text-[#7C4D2B] ${hud.cardSub}`}>
                               Lv {level}/{spec.maxLevel}
                             </span>
                           </div>
-                          <div className="truncate text-[10px] font-medium text-[#386641]">
+                          <div className={`truncate font-medium text-[#386641] ${hud.cardSub}`}>
                             {spec.effectLabel}
                           </div>
                         </div>
                       </div>
 
                       {isMaxed ? (
-                        <span className="shrink-0 rounded-md border border-[rgba(20,26,23,0.35)] bg-[#FFD166]/85 px-2 py-0.5 text-[10px] font-bold text-[#141A17]">
+                        <span className={`shrink-0 rounded-md border border-[rgba(20,26,23,0.35)] bg-[#FFD166]/85 px-1.5 py-0.5 font-bold text-[#141A17] ${hud.cardSub}`}>
                           Maxed
                         </span>
                       ) : (
@@ -1426,14 +1728,14 @@ export function GameHUD({
                           type="button"
                           onClick={() => onUpgradeSanctuary(key)}
                           disabled={!canAfford}
-                          className={`font-mono-tabular flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                          className={`font-mono-tabular flex shrink-0 items-center border border-[rgba(20,26,23,0.35)] font-bold whitespace-nowrap transition-colors ${hud.actionBtn} ${
                             canAfford
                               ? 'cursor-pointer bg-[#4EA8DE]/90 text-[#F4EEDC] hover:bg-[#4EA8DE]'
                               : 'cursor-not-allowed bg-[rgba(244,238,220,0.45)] text-[#141A17]/45'
                           }`}
                         >
                           <span className="flex items-center gap-0.5">
-                            <Droplets className="h-3 w-3" strokeWidth={2.4} />
+                            <Droplets className={hud.pillIcon} strokeWidth={2.4} />
                             <span>{cost.toLocaleString()}</span>
                           </span>
                           {sapCost > 0 && (
@@ -1443,7 +1745,7 @@ export function GameHUD({
                               }`}
                             >
                               <Sparkles
-                                className={`h-3 w-3 ${
+                                className={`${hud.pillIcon} ${
                                   canAfford ? 'text-[#FFD166]' : 'text-[#D97706]/70'
                                 }`}
                                 strokeWidth={2.4}
@@ -1461,10 +1763,10 @@ export function GameHUD({
           )}
 
           {!dockCollapsed && activeTab === 'landmarks' && (
-            <div className="mt-1.5 space-y-1.5 border-t border-[rgba(20,26,23,0.16)] pt-1.5">
-              <div className="flex items-center justify-between gap-2 px-0.5 text-[10px] font-semibold text-[#386641]">
+            <div className={hud.drawerWrap}>
+              <div className={`flex items-center justify-between gap-2 px-0.5 font-semibold text-[#386641] ${hud.cardSub}`}>
                 <span className="flex items-center gap-1 text-[#141A17]">
-                  <Hammer className="h-3 w-3 text-[#985122]" strokeWidth={2.3} />
+                  <Hammer className={`${hud.pillIcon} text-[#985122]`} strokeWidth={2.3} />
                   <span className="font-display font-bold">
                     Clearing Restorations
                   </span>
@@ -1474,7 +1776,7 @@ export function GameHUD({
                 </span>
               </div>
 
-              <div className="touch-pan-y grid max-h-[22vh] grid-cols-1 gap-1.5 overflow-y-auto sm:max-h-none sm:grid-cols-2 sm:overflow-visible">
+              <div className={hud.drawerGrid}>
                 {RESTORATION_ORDER.map((key) => {
                   const spec = RESTORATIONS[key];
                   const stage = metrics.restorations[key];
@@ -1491,40 +1793,40 @@ export function GameHUD({
                     <div
                       key={key}
                       title={`${spec.detail} Current: ${RESTORATION_STAGE_NAMES[stage]}`}
-                      className={`flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.3)] px-2.5 py-1 transition-colors ${
+                      className={`flex items-center justify-between border border-[rgba(20,26,23,0.3)] transition-colors ${hud.cardRow} ${
                         isMaxed
                           ? 'bg-[#FFD166]/65'
                           : 'bg-[rgba(244,238,220,0.52)] hover:bg-[rgba(244,238,220,0.78)]'
                       }`}
                     >
-                      <div className="flex min-w-0 items-center gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
                         <div
-                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[rgba(20,26,23,0.35)] ${
+                          className={`flex shrink-0 items-center justify-center border border-[rgba(20,26,23,0.35)] ${hud.cardIconBox} ${
                             isMaxed
                               ? 'bg-[#6A994E] text-[#F4EEDC]'
                               : 'bg-[#985122] text-[#F4EEDC]'
                           }`}
                         >
-                          <Icon className="h-3.5 w-3.5" strokeWidth={2.2} />
+                          <Icon className={hud.pillIcon} strokeWidth={2.2} />
                         </div>
                         <div className="min-w-0 leading-tight">
                           <div className="flex items-center gap-1">
-                            <span className="font-display truncate text-[11px] font-bold text-[#141A17]">
+                            <span className={`font-display truncate font-bold text-[#141A17] ${hud.cardTitle}`}>
                               {spec.name}
                             </span>
-                            <span className="font-mono-tabular shrink-0 text-[10px] font-bold text-[#7C4D2B]">
+                            <span className={`font-mono-tabular shrink-0 font-bold text-[#7C4D2B] ${hud.cardSub}`}>
                               {stage}/{spec.maxStage}
                             </span>
                           </div>
-                          <div className="truncate text-[10px] font-medium text-[#386641]">
+                          <div className={`truncate font-medium text-[#386641] ${hud.cardSub}`}>
                             {RESTORATION_STAGE_NAMES[stage]} · {spec.effectLabel}
                           </div>
                         </div>
                       </div>
 
                       {isMaxed ? (
-                        <span className="flex shrink-0 items-center gap-1 rounded-md border border-[rgba(20,26,23,0.35)] bg-[#6A994E]/90 px-2 py-0.5 text-[10px] font-bold text-[#F4EEDC]">
-                          <Check className="h-3 w-3" strokeWidth={2.6} />
+                        <span className={`flex shrink-0 items-center gap-1 rounded-md border border-[rgba(20,26,23,0.35)] bg-[#6A994E]/90 px-1.5 py-0.5 font-bold text-[#F4EEDC] ${hud.cardSub}`}>
+                          <Check className={hud.pillIcon} strokeWidth={2.6} />
                           <span>Restored</span>
                         </span>
                       ) : (
@@ -1532,14 +1834,14 @@ export function GameHUD({
                           type="button"
                           onClick={() => onRestoreLandmark(key)}
                           disabled={!canAfford}
-                          className={`font-mono-tabular flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                          className={`font-mono-tabular flex shrink-0 items-center border border-[rgba(20,26,23,0.35)] font-bold whitespace-nowrap transition-colors ${hud.actionBtn} ${
                             canAfford
                               ? 'cursor-pointer bg-[#985122]/92 text-[#F4EEDC] hover:bg-[#985122]'
                               : 'cursor-not-allowed bg-[rgba(244,238,220,0.45)] text-[#141A17]/45'
                           }`}
                         >
                           <span className="flex items-center gap-0.5">
-                            <Droplets className="h-3 w-3" strokeWidth={2.4} />
+                            <Droplets className={hud.pillIcon} strokeWidth={2.4} />
                             <span>{dewCost.toLocaleString()}</span>
                           </span>
                           <span
@@ -1548,7 +1850,7 @@ export function GameHUD({
                             }`}
                           >
                             <Sparkles
-                              className={`h-3 w-3 ${
+                              className={`${hud.pillIcon} ${
                                 canAfford ? 'text-[#FFD166]' : 'text-[#D97706]/70'
                               }`}
                               strokeWidth={2.4}
@@ -1565,10 +1867,10 @@ export function GameHUD({
           )}
 
           {!dockCollapsed && activeTab === 'bloomTree' && (
-            <div className="mt-1.5 space-y-1.5 border-t border-[rgba(20,26,23,0.16)] pt-1.5">
-              <div className="flex items-center justify-between gap-2 px-0.5 text-[10px] font-semibold">
+            <div className={hud.drawerWrap}>
+              <div className={`flex items-center justify-between gap-2 px-0.5 font-semibold ${hud.cardSub}`}>
                 <div className="flex items-center gap-1 text-[#141A17]">
-                  <GitBranch className="h-3 w-3 text-[#D85C8A]" strokeWidth={2.3} />
+                  <GitBranch className={`${hud.pillIcon} text-[#D85C8A]`} strokeWidth={2.3} />
                   <span className="font-display font-bold">
                     Permanent Bloom Skills
                   </span>
@@ -1584,7 +1886,7 @@ export function GameHUD({
                 </div>
               </div>
 
-              <div className="touch-pan-y grid max-h-[22vh] grid-cols-1 gap-1.5 overflow-y-auto sm:max-h-[24vh] sm:grid-cols-2">
+              <div className={hud.drawerGrid}>
                 {BLOOM_SKILL_ORDER.map((key) => {
                   const spec = BLOOM_SKILLS[key];
                   const unlocked = metrics.bloomSkills[key];
@@ -1595,28 +1897,28 @@ export function GameHUD({
                   return (
                     <div
                       key={key}
-                      className={`flex items-center justify-between gap-2 rounded-lg border border-[rgba(20,26,23,0.3)] px-2.5 py-1 transition-colors ${
+                      className={`flex items-center justify-between border border-[rgba(20,26,23,0.3)] transition-colors ${hud.cardRow} ${
                         unlocked
                           ? 'bg-[#FFD166]/65'
                           : 'bg-[rgba(244,238,220,0.52)] hover:bg-[rgba(244,238,220,0.78)]'
                       }`}
                     >
-                      <div className="flex min-w-0 items-center gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
                         <div
-                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[rgba(20,26,23,0.35)] ${
+                          className={`flex shrink-0 items-center justify-center border border-[rgba(20,26,23,0.35)] ${hud.cardIconBox} ${
                             unlocked
                               ? 'bg-[#6A994E] text-[#F4EEDC]'
                               : 'bg-[#D85C8A] text-[#F4EEDC]'
                           }`}
                         >
-                          <Icon className="h-3.5 w-3.5" strokeWidth={2.2} />
+                          <Icon className={hud.pillIcon} strokeWidth={2.2} />
                         </div>
                         <div className="min-w-0 leading-tight">
-                          <div className="font-display truncate text-[11px] font-bold text-[#141A17]">
+                          <div className={`font-display truncate font-bold text-[#141A17] ${hud.cardTitle}`}>
                             {spec.name}
                           </div>
                           <div
-                            className="truncate text-[10px] font-medium text-[#386641]"
+                            className={`truncate font-medium text-[#386641] ${hud.cardSub}`}
                             title={spec.detail}
                           >
                             {spec.effectShort}
@@ -1625,8 +1927,8 @@ export function GameHUD({
                       </div>
 
                       {unlocked ? (
-                        <span className="flex shrink-0 items-center gap-1 rounded-md border border-[rgba(20,26,23,0.35)] bg-[#6A994E]/90 px-2 py-0.5 text-[10px] font-bold text-[#F4EEDC]">
-                          <Check className="h-3 w-3" strokeWidth={2.6} />
+                        <span className={`flex shrink-0 items-center gap-1 rounded-md border border-[rgba(20,26,23,0.35)] bg-[#6A994E]/90 px-1.5 py-0.5 font-bold text-[#F4EEDC] ${hud.cardSub}`}>
+                          <Check className={hud.pillIcon} strokeWidth={2.6} />
                           <span>Active</span>
                         </span>
                       ) : (
@@ -1634,13 +1936,13 @@ export function GameHUD({
                           type="button"
                           onClick={() => onUnlockBloomSkill(key)}
                           disabled={!canAfford}
-                          className={`font-mono-tabular flex h-7 shrink-0 items-center gap-1 rounded-md border border-[rgba(20,26,23,0.35)] px-2 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                          className={`font-mono-tabular flex shrink-0 items-center border border-[rgba(20,26,23,0.35)] font-bold whitespace-nowrap transition-colors ${hud.actionBtn} ${
                             canAfford
                               ? 'cursor-pointer bg-[#D85C8A]/90 text-[#F4EEDC] hover:bg-[#D85C8A]'
                               : 'cursor-not-allowed bg-[rgba(244,238,220,0.45)] text-[#141A17]/45'
                           }`}
                         >
-                          <Flower2 className="h-3 w-3" strokeWidth={2.4} />
+                          <Flower2 className={hud.pillIcon} strokeWidth={2.4} />
                           <span>{spec.cost}</span>
                         </button>
                       )}
@@ -1652,11 +1954,13 @@ export function GameHUD({
           )}
 
           {!dockCollapsed && activeTab === 'bloom' && (
-            <div className="mt-1.5 flex flex-col gap-2 border-t border-[rgba(20,26,23,0.16)] pt-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div
+              className={`${hud.drawerWrap} flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3`}
+            >
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] font-semibold text-[#386641]">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span className="font-display text-xs font-bold text-[#141A17]">
+                <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-semibold text-[#386641] ${hud.cardTitle}`}>
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                    <span className={`font-display font-bold text-[#141A17] ${hud.cardTitle}`}>
                       Blooms: {metrics.sanctuaryBlooms}
                     </span>
                     <span aria-hidden="true">·</span>
@@ -1682,7 +1986,7 @@ export function GameHUD({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-x-1.5 text-[10px] font-semibold text-[#386641]">
+                  <div className={`flex items-center gap-x-1 font-semibold text-[#386641] ${hud.cardSub}`}>
                     <span
                       className={
                         metrics.sanctuaryBlooms >= 1
@@ -1716,14 +2020,14 @@ export function GameHUD({
                 </div>
 
                 <div className="space-y-0.5">
-                  <div className="flex items-center justify-between text-[10px] font-semibold text-[#386641]">
+                  <div className={`flex items-center justify-between font-semibold text-[#386641] ${hud.cardSub}`}>
                     <span>Run Dewdrops to Next Bloom</span>
                     <span className="font-mono-tabular text-[#141A17]">
                       {metrics.totalDewdropsEarned.toLocaleString()} /{' '}
                       {metrics.bloomMilestone.toLocaleString()}
                     </span>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full border border-[rgba(20,26,23,0.3)] bg-[rgba(244,238,220,0.65)]">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full border border-[rgba(20,26,23,0.3)] bg-[rgba(244,238,220,0.65)]">
                     <div
                       className="h-full bg-[#D85C8A] transition-[width] duration-200"
                       style={{ width: `${Math.round(bloomProgress * 100)}%` }}
@@ -1736,21 +2040,27 @@ export function GameHUD({
                 type="button"
                 onClick={onBloomSanctuary}
                 disabled={!canBloom}
-                className={`flex min-h-[36px] shrink-0 flex-col items-center justify-center rounded-lg border border-[rgba(20,26,23,0.35)] px-3 py-1 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                className={`flex shrink-0 flex-col items-center justify-center rounded-lg border border-[rgba(20,26,23,0.35)] font-bold whitespace-nowrap transition-colors ${
+                  isTiny
+                    ? 'min-h-[24px] px-1.5 py-0.5 text-[9px]'
+                    : isCompact
+                      ? 'min-h-[30px] px-2 py-0.5 text-[10px]'
+                      : 'min-h-[36px] px-3 py-1 text-[11px]'
+                } ${
                   canBloom
                     ? 'cursor-pointer bg-[#D85C8A]/90 text-[#F4EEDC] hover:bg-[#D85C8A]'
                     : 'cursor-not-allowed bg-[rgba(244,238,220,0.45)] text-[#141A17]/45'
                 }`}
               >
                 <span className="flex items-center gap-1">
-                  <Flower2 className="h-3.5 w-3.5" strokeWidth={2.3} />
+                  <Flower2 className={hud.pillIcon} strokeWidth={2.3} />
                   <span>
                     {canBloom
                       ? `Bloom Sanctuary (+${metrics.bloomsToGain})`
                       : 'Reach Milestone'}
                   </span>
                 </span>
-                <span className="text-[10px] font-medium opacity-90">
+                <span className={`font-medium opacity-90 ${hud.cardSub}`}>
                   Reset for +{Math.round(BLOOM_DEW_BONUS_PER_BLOOM * 100)}%
                   Dewdrops
                 </span>

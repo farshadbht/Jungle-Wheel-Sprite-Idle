@@ -38,6 +38,19 @@ export function getDefaultDensityPreset(): DensityPreset {
   return coarsePointer || touchViewport ? 'performance' : 'balanced';
 }
 
+export type HudScale = 'tiny' | 'compact' | 'normal' | 'large';
+
+export const HUD_SCALES: { value: HudScale; label: string; desc: string }[] = [
+  { value: 'tiny', label: 'Tiny', desc: 'Micro HUD' },
+  { value: 'compact', label: 'Compact', desc: 'Small default' },
+  { value: 'normal', label: 'Normal', desc: 'Balanced' },
+  { value: 'large', label: 'Large', desc: 'Easier taps' },
+];
+
+export function getDefaultHudScale(): HudScale {
+  return 'compact';
+}
+
 export type BladeTier = 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface BladeTierSpec {

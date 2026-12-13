@@ -6,11 +6,13 @@ import {
   DensityPreset,
   GameSpeed,
   HEARTH_DEW_BONUS_PER_LEVEL,
+  HudScale,
   MILESTONES,
   OfflineEarnings,
   RestorationKey,
   SANCTUARY_UPGRADES,
   getDefaultDensityPreset,
+  getDefaultHudScale,
 } from './types';
 
 const STORAGE_KEY = 'willowwheel_clearing_save_v1';
@@ -60,6 +62,7 @@ export interface SavedGameState {
   muted: boolean;
   sfxVolume: number;
   densityPreset: DensityPreset;
+  hudScale: HudScale;
   showFloatingPopups: boolean;
   gameSpeed: GameSpeed;
   lastSavedTimestamp: number;
@@ -113,6 +116,15 @@ export function loadGameState(): SavedGameState | null {
       rawDensity === 'ultra'
         ? rawDensity
         : getDefaultDensityPreset();
+
+    const rawHudScale = parsed.hudScale;
+    const hudScale: HudScale =
+      rawHudScale === 'tiny' ||
+      rawHudScale === 'compact' ||
+      rawHudScale === 'normal' ||
+      rawHudScale === 'large'
+        ? rawHudScale
+        : getDefaultHudScale();
 
     const sfxVolume =
       typeof parsed.sfxVolume === 'number' && Number.isFinite(parsed.sfxVolume)
@@ -169,6 +181,7 @@ export function loadGameState(): SavedGameState | null {
       muted: typeof parsed.muted === 'boolean' ? parsed.muted : false,
       sfxVolume,
       densityPreset,
+      hudScale,
       showFloatingPopups:
         typeof parsed.showFloatingPopups === 'boolean'
           ? parsed.showFloatingPopups

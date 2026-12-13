@@ -5,5 +5,10 @@
   "android": {
     "backgroundColor": "#26492D",
     "allowMixedContent": false
+  },
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": true
+    }
   }
 }

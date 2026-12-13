@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Willowwheel Clearing</title>
     <meta name="description" content="A tactile, cel-shaded 3D incremental physics game set beside a cozy overgrown jungle cabin with a giant wooden waterwheel." />
     <meta property="og:title" content="Willowwheel Clearing" />
@@ -10,8 +13,8 @@
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
   </head>
-  <body class="overflow-hidden overscroll-none touch-none select-none bg-[#26492D]">
-    <div id="root"></div>
+  <body class="fixed inset-0 h-dvh w-dvw overflow-hidden overscroll-none touch-none select-none bg-[#26492D]">
+    <div id="root" class="fixed inset-0 h-dvh w-dvw overflow-hidden"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
